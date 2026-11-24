@@ -1,6 +1,6 @@
 import { materializeFullPrompts, fullPromptsReady, scenePromptSource, referencePromptSource } from "./lib/fullPrompts";
 import { screenplayChoicesSchema, scriptSource, inventoryRequest, inventorySource, inventoryApproved, pipelineCurrent, bindApprovedBoard, scriptInventorySchema, screenplayWorkflowSchema, screenplayRequest, requiredScreenplaySceneCount, normalizeExistingScreenplay, screenplaySceneCount, screenplayCompletenessIssues, normalizeInventoryReferenceIds } from "./lib/screenplayWorkflow";
-import { draftSource, translatedBoard, validateTranslation } from "./lib/draftTranslation";
+import { draftSource, translatedBoard, translationPrompt, validateTranslation } from "./lib/draftTranslation";
 import BurmeseDraftEditor from "./components/BurmeseDraftEditor";
 import { sceneInstructions, sceneBackground, completePromptText, completePromptTextMyanmar, completePromptTextBilingual, promptPackageZip, referenceCode, sceneImagePrompt, scenePreparationMode, sceneVideoPrompt } from "./lib/promptPackage";
 // @vitest-environment jsdom
@@ -12,7 +12,7 @@ import JSZip from "jszip";
 import App from "./App";
 import ShotBreakdownStudio from "./components/ShotBreakdownStudio";
 import { prepareAutomaticAssets, validateReferencePlan, flowSceneBundle, referenceImagePrompt, referenceImagePromptMyanmar, referencePromptPack, translateAssetDescriptionBilingual } from "./lib/automaticAssets";
-import { generateJson, listGeminiModels, probeGeminiModel } from "./lib/gemini";
+import { DEFAULT_GEMINI_MODEL, generateJson, listGeminiModels, probeGeminiModel } from "./lib/gemini";
 import { checkpoint, patchScene, reorderScene, sceneRepairPatch } from "./lib/boardEditing";
 import { assetHandle, promptWithReferences, readAssets, sceneReferences, writeAssets } from "./lib/assetStore";
 import { createArchive, readArchive } from "./lib/projectArchive";
@@ -915,4 +915,95 @@ it("preserves approved full reference prompts in the scene package", () => {
   const output = bindApprovedBoard({ ...board(), scenes: [scene("one")] }, workflow, form);
   expect(output.referencePlan![0].fullPrompt).toBe(ref.fullPrompt);
   expect(fullPromptsReady(output, form)).toBe(true);
+});
+
+it("excludes shots from storyboard translation prompts, preserves existing shots, and normalizes promptLanguage", async () => {
+  const draft = board();
+  draft.promptLanguage = "my";
+  draft.scenes[0].shots = [{
+    id: "shot-1", shotNumber: 1, title: "မေကော်ဖီယူသည်", purpose: "အဖွင့်ရိုက်ကွက်",
+    shotSize: "Medium", cameraMovement: "Static", action: "ခွက်ကိုင်သည်", durationSeconds: 8,
+    openingFrame: "စားပွဲပေါ်ကခွက်", finalFrame: "ခွက်ကိုကိုင်ထားသည်",
+    imagePrompt: "GENERATE THE STORYBOARD IMAGE NOW. NO TEXT IN THE IMAGE.",
+    flowPrompt: "NO TEXT IN THE IMAGE. မေခွက်ကိုင်သည်", referenceAssets: [],
+    negativePrompt: "No text", voiceover: "", audioNotes: "Quiet", sfx: "Cup", backgroundMusic: "Soft",
+    promptLanguage: "my",
+  }];
+
+  const request = translationPrompt(draft);
+  const payload = JSON.parse(request.slice(request.indexOf("\n") + 1));
+  expect(payload.promptLanguage).toBeUndefined();
+  expect(payload.scenes[0].shots).toBeUndefined();
+
+  const raw: Record<string, unknown> = structuredClone(draft);
+  raw.promptLanguage = "en";
+  (raw.scenes as Array<Record<string, unknown>>)[0].flowPrompt = "NO TEXT IN THE IMAGE. May picks up the cup.";
+  ((raw.scenes as Array<Record<string, unknown>>)[0].shots as Array<Record<string, unknown>>)[0].promptLanguage = "en";
+
+  const english = validateTranslation(raw, draft);
+  expect(english.promptLanguage).toBeUndefined();
+  expect(english.scenes[0].flowPrompt).toBe("NO TEXT IN THE IMAGE. May picks up the cup.");
+  expect(english.scenes[0].shots).toEqual(draft.scenes[0].shots);
+  expect(english.scenes[0].shots?.[0].promptLanguage).toBe("my");
+
+  // Also verify archive import normalizes non-"my" promptLanguage values on board and shots.
+  const zip = new JSZip();
+  const archivePayload = {
+    format: "mm-storyboard",
+    version: 1,
+    project: {
+      id: "lang-norm", title: "Coffee", savedAt: "2026-11-23", form, concepts: [], selectedConceptId: "",
+      storyboard: {
+        ...draft,
+        promptLanguage: "en",
+        scenes: draft.scenes.map((item, idx) => idx === 0
+          ? { ...item, shots: [{ ...item.shots![0], promptLanguage: null }] }
+          : item),
+      },
+    },
+    references: [],
+    assets: [],
+    presets: [],
+  };
+  zip.file("project.json", JSON.stringify(archivePayload));
+  const restored = await readArchive(new File([await zip.generateAsync({ type: "blob" })], "normalized.zip"));
+  expect(restored.project.storyboard?.promptLanguage).toBeUndefined();
+  expect(restored.project.storyboard?.scenes[0].shots?.[0].promptLanguage).toBeUndefined();
+});
+
+it("chains adjacent scenes in prompts and supports one-click bridge linking in BurmeseDraftEditor", () => {
+  const draft = board();
+  draft.promptLanguage = "my";
+  draft.scenes[0].finalFrame = "မေသည် ကော်ဖီခွက်ကို လက်နှစ်ဖက်ဖြင့် ကိုင်ထားသည်";
+  draft.scenes[0].handoff = "CUT";
+  draft.scenes[0].transition = "Match-on-action cut";
+  draft.scenes[1].locked = false;
+  draft.scenes[1].openingFrame = "မေသည် ပြတင်းပေါက်ဘေးတွင် ထိုင်နေသည်";
+  draft.referencePlan = [
+    { id: "cafe", kind: "background", title: "Cafe", prompt: "Warm wooden cafe", sceneIds: ["one", "two"] },
+  ];
+
+  // Same-location CUT carries continuity bridge into Scene 2's image and video prompts.
+  expect(sceneImagePrompt(draft.scenes[1], draft, form)).toContain("Same-location cut from Scene 1");
+  expect(sceneVideoPrompt(draft.scenes[1], draft)).toContain("SCENE CONTINUITY BRIDGE (INCOMING):");
+  expect(sceneInstructions(draft.scenes[0], draft)).toContain("Next scene handoff (to Scene 2): CUT (Match-on-action cut)");
+
+  // In BurmeseDraftEditor, clicking the bridge button links Scene 1's final frame to Scene 2's opening frame as CONTINUATION.
+  const onChange = vi.fn();
+  render(<BurmeseDraftEditor board={draft} form={form} busy={false} onChange={onChange} onTranslate={() => {}} onSave={() => {}} onRetryReferences={() => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: "ဒီအဆုံးပုံဖြင့် နောက် Scene အစပုံချိတ်မယ်" }));
+  const updated = onChange.mock.calls[0][0] as Storyboard;
+  expect(updated.scenes[0].handoff).toBe("CONTINUATION");
+  expect(updated.scenes[1].openingFrame).toBe(draft.scenes[0].finalFrame);
+  expect(sceneVideoPrompt(updated.scenes[0], updated)).toContain("Continuous handoff into Scene 2");
+  expect(sceneVideoPrompt(updated.scenes[1], updated)).toContain("Continuous handoff from Scene 1");
+});
+
+it("migrates legacy unsupported gemini-3.8-flash in localStorage and persists fallback models", () => {
+  localStorage.setItem("mm-storyboard-gemini-model", "gemini-3.8-flash");
+  render(<App />);
+  expect(localStorage.getItem("mm-storyboard-gemini-model")).toBe(DEFAULT_GEMINI_MODEL);
+
+  window.dispatchEvent(new CustomEvent("gemini-model-fallback", { detail: "gemini-2.5-flash" }));
+  expect(localStorage.getItem("mm-storyboard-gemini-model")).toBe("gemini-2.5-flash");
 });

@@ -1,5 +1,6 @@
 import type { ReferencePlanItem, Scene, Storyboard, VideoForm } from "../types";
 import { cinematicAnimationPrompt } from "./animationPrompt";
+import { incomingContinuityContext, outgoingContinuityContext, previousContinuousScene } from "./sceneContinuity";
 
 type Design = Pick<ReferencePlanItem, "kind" | "title" | "prompt">;
 export function referencePromptSource(ref: Design, form: VideoForm): string {
@@ -12,29 +13,28 @@ export function referencePromptMM(ref: Design, form: VideoForm): string {
   return `${shared}\n\nပစ္စည်းတစ်ခုတည်း၏ သန့်ရှင်းရှင်း reference ပုံကိုထုတ်ပါ။ အချိုးအစား၊ အရောင်၊ ပစ္စည်းသားနှင့် ခွဲခြားသိနိုင်သည့်အသေးစိတ်ကို တိကျစွာပြပါ။ ရိုးရှင်းသော studio နောက်ခံ၊ ညီညာသောအလင်းကိုသုံးပါ။ လူ၊ ထပ်တူပစ္စည်း၊ စာတန်းနှင့် watermark မထည့်ပါနှင့်။`;
 }
 const refsFor = (scene: Scene, board: Storyboard) => (board.referencePlan || []).filter(r => r.sceneIds.includes(scene.id));
-const previousFor = (scene: Scene, board: Storyboard) => {
-  const previous = board.scenes[board.scenes.findIndex(s => s.id === scene.id) - 1];
-  return previous?.handoff === "CONTINUATION" ? previous : undefined;
-};
 export function scenePromptSource(scene: Scene, board: Storyboard, form: VideoForm): string {
   // Use a fixed field order so saving/loading JSON cannot invalidate an unchanged draft.
-  return JSON.stringify([scene.id, scene.durationSeconds, scene.visualDescription, scene.shotSize, scene.cameraMovement, scene.lighting, scene.mood, scene.action, scene.flowPrompt, scene.openingFrame, scene.finalFrame, scene.audioNotes, scene.sfx, scene.backgroundMusic, scene.voiceover, scene.negativePrompt, scene.backgroundAngle, scene.preparationMode, board.visualBible, board.continuityRules, board.globalNegativePrompt, refsFor(scene, board).map(r => [r.id, r.title, r.prompt]), previousFor(scene, board)?.finalFrame, form.visualStyle, form.aspectRatio]);
+  return JSON.stringify([scene.id, scene.durationSeconds, scene.visualDescription, scene.shotSize, scene.cameraMovement, scene.lighting, scene.mood, scene.action, scene.flowPrompt, scene.openingFrame, scene.finalFrame, scene.audioNotes, scene.sfx, scene.backgroundMusic, scene.voiceover, scene.negativePrompt, scene.backgroundAngle, scene.preparationMode, scene.handoff, scene.transition, board.visualBible, board.continuityRules, board.globalNegativePrompt, refsFor(scene, board).map(r => [r.id, r.title, r.prompt]), previousContinuousScene(scene, board)?.finalFrame, incomingContinuityContext(scene, board, "my"), outgoingContinuityContext(scene, board, "my"), form.visualStyle, form.aspectRatio]);
 }
 function sceneContext(scene: Scene, board: Storyboard): string {
   const angle = scene.backgroundAngle || "A";
   return `နောက်ခံရှုထောင့်: ${angle} / ${{ A: "ရှေ့", B: "ညာ", C: "နောက်/ပြောင်းပြန်", D: "ဘယ်" }[angle]}\nReference ပုံများ၏ အမည်နှင့်အသေးစိတ်:\n${refsFor(scene, board).map(r => `${r.title}: ${r.prompt}`).join("\n") || "သီးခြား reference မရှိပါ။ ဖော်ပြထားသောနေရာကိုသုံးပါ။"}\nReference sheet များသည် ပုံစံအတွက်သာဖြစ်သည်။ ဇာတ်ကောင်မျက်နှာ၊ ဝတ်စုံ၊ နေရာဖွဲ့စည်းပုံနှင့် ပစ္စည်းများကို တူညီစွာထိန်းပါ။ နောက်ခံ A/B/C/D သည် နေရာတစ်ခုတည်း၏ ရှုထောင့်များဖြစ်သည်။ နောက်ဆုံးပုံတွင် ကွက်ခွဲ၊ ဘောင်၊ နာမည်စာတန်း၊ reference အမှတ်နှင့် အချိန်စာတန်း မပါစေရ။`;
 }
 export function sceneImagePromptMM(scene: Scene, board: Storyboard, form: VideoForm): string {
+  const incomingBridge = incomingContinuityContext(scene, board, "my");
   return [`ပြီးစီးသော opening image တစ်ပုံတည်းထုတ်ပါ။ စာသားနှင့် watermark မပါစေရ။ collage နှင့် ရှင်းလင်းချက်စာ မထုတ်ပါနှင့်။`,
-    `ပထမဆုံးအခိုက်အတန့်: ${scene.openingFrame || scene.visualDescription}`, `ဖွဲ့စည်းပုံနှင့်ပတ်ဝန်းကျင်: ${scene.visualDescription}`, `ရိုက်ကွက်: ${scene.shotSize}`, `အလင်း: ${scene.lighting}\nခံစားချက်: ${scene.mood}`, `ပုံစံ: ${form.visualStyle}\nအချိုး: ${form.aspectRatio}\nတစ်ခုလုံး၏အမြင်ပုံစံ: ${board.visualBible}`, sceneContext(scene, board), `လှုပ်ရှားမှုမဖြစ်ပွားမီ အစအနေအထားကိုသာပြပါ။ အပိုလူ၊ ထပ်တူဇာတ်ကောင်နှင့် caption မထည့်ပါနှင့်။`, `ရှောင်ရန်: ${board.globalNegativePrompt}; ${scene.negativePrompt}`].join("\n\n");
+    `ပထမဆုံးအခိုက်အတန့်: ${scene.openingFrame || scene.visualDescription}`, incomingBridge ? `ယခင် Scene နှင့် ချိတ်ဆက်မှု: ${incomingBridge}` : "", `ဖွဲ့စည်းပုံနှင့်ပတ်ဝန်းကျင်: ${scene.visualDescription}`, `ရိုက်ကွက်: ${scene.shotSize}`, `အလင်း: ${scene.lighting}\nခံစားချက်: ${scene.mood}`, `ပုံစံ: ${form.visualStyle}\nအချိုး: ${form.aspectRatio}\nတစ်ခုလုံး၏အမြင်ပုံစံ: ${board.visualBible}`, sceneContext(scene, board), `လှုပ်ရှားမှုမဖြစ်ပွားမီ အစအနေအထားကိုသာပြပါ။ အပိုလူ၊ ထပ်တူဇာတ်ကောင်နှင့် caption မထည့်ပါနှင့်။`, `ရှောင်ရန်: ${board.globalNegativePrompt}; ${scene.negativePrompt}`].filter(Boolean).join("\n\n");
 }
 export function sceneVideoPromptMM(scene: Scene, board: Storyboard, _form: VideoForm): string {
-  const previous = previousFor(scene, board);
+  const previous = previousContinuousScene(scene, board);
   const imageMode = scene.preparationMode ? scene.preparationMode === "image-to-video" : Boolean(refsFor(scene, board).length || previous);
   return cinematicAnimationPrompt(scene, board, {
     language: "my",
     background: sceneContext(scene, board),
     startFromPrevious: imageMode && previous ? previous.finalFrame : undefined,
+    incomingContinuity: incomingContinuityContext(scene, board, "my"),
+    outgoingContinuity: outgoingContinuityContext(scene, board, "my"),
     references: refsFor(scene, board).map(ref => ref.title + ": " + ref.prompt).join("\n") || "သီးခြား reference မရှိပါ။",
     imageMode,
   });

@@ -75,6 +75,27 @@ export default function ScreenplayStudio({ value, form, board, projectId, assets
   });
   const patchRef = (id: string, patch: Partial<NonNullable<ScreenplayWorkflow['inventory']>['references'][number]>) => onChange({ ...value, inventory: { ...value.inventory!, references: value.inventory!.references.map(r => r.id === id ? { ...r, ...patch } : r) } });
   const patchScene = (id: string, patch: Partial<NonNullable<ScreenplayWorkflow['inventory']>['scenes'][number]>) => onChange({ ...value, inventory: { ...value.inventory!, scenes: value.inventory!.scenes.map(s => s.id === id ? { ...s, ...patch } : s) } });
+  const approveInventory = () => {
+    const inventory = value.inventory;
+    if (!inventory) return;
+    if (inventory.references.some((ref) => ref.kind === "character" && !englishCharacterName(ref.title))) {
+      onError("Character name များကို English / Latin letters ဖြင့်သာရေးပါ။ ဥပမာ LEO, LILI, MAY.");
+      return;
+    }
+    if (inventory.references.some((ref) => ref.fullPrompt !== undefined && (!ref.fullPrompt.trim() || ref.fullPromptSource !== referencePromptSource({ ...ref, prompt: ref.description }, form)))) {
+      onError("Reference prompt အပြည့်အစုံကို ပြန်စစ်ပြီး အတည်ပြုပါ။");
+      return;
+    }
+    const parsed = scriptInventorySchema.safeParse(inventory);
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0];
+      const detail = firstIssue ? " (" + [firstIssue.path.join("."), firstIssue.message].filter(Boolean).join(": ") + ")" : "";
+      onError("နာမည်၊ ဖော်ပြချက်နှင့် scene စာရင်းကို အပြည့်ဖြည့်ပါ။" + detail);
+      return;
+    }
+    onError("");
+    onChange({ ...value, approvedInventory: inventorySource(value, form) });
+  };
   const referenceSource = (r: NonNullable<ScreenplayWorkflow['inventory']>['references'][number]) => JSON.stringify([2, referencePromptSource({ ...r, prompt: r.description }, form), r.fullPrompt ?? referencePromptMM({ ...r, prompt: r.description }, form)]);
   const translateAllReferences = () => run("reference-translation-all", async () => {
     if (!inventoryApproved(value, form)) throw new Error("Reference စာရင်းကို အရင်အတည်ပြုပါ။");
@@ -215,7 +236,7 @@ export default function ScreenplayStudio({ value, form, board, projectId, assets
       </fieldset></details>; })}
       <div className="script-review-actions">
       <p>Scene စုစုပေါင်းကြာချိန်: {value.inventory.scenes.reduce((sum, s) => sum + s.durationSeconds, 0)}s · Target: {form.targetDuration}s</p>
-      <button className="primary-button" disabled={busy || approved} onClick={() => { try { if (value.inventory!.references.some(r => r.kind === "character" && !englishCharacterName(r.title))) { onError("Character name များကို English / Latin letters ဖြင့်သာရေးပါ။ ဥပမာ LEO, LILI, MAY."); return; } if (value.inventory!.references.some(r => r.fullPrompt !== undefined && (!r.fullPrompt.trim() || r.fullPromptSource !== referencePromptSource({ ...r, prompt: r.description }, form)))) { onError("Reference prompt အပြည့်အစုံကို ပြန်စစ်ပြီး အတည်ပြုပါ။"); return; } scriptInventorySchema.parse(value.inventory); onChange({ ...value, approvedInventory: inventorySource(value, form) }); } catch { onError('နာမည်၊ ဖော်ပြချက်နှင့် scene စာရင်းကို အပြည့်ဖြည့်ပါ။'); } }}>Character / Background / Scene စာရင်း အတည်ပြုမယ်</button>
+      <button className="primary-button" disabled={busy || approved} onClick={approveInventory}>Character / Background / Scene စာရင်း အတည်ပြုမယ်</button>
       <p role="status">{approved ? 'Reference စာရင်း အတည်ပြုပြီးပါပြီ။ ပုံထုတ်ရန် prompt ယူနိုင်ပြီး scene prompts ဆက်ထုတ်နိုင်ပါပြီ။' : 'ပြင်ထားသော reference နှင့် scene စာရင်းကို အတည်ပြုရန်လိုသည်။'}</p>
       <button className="primary-button" disabled={busy || !approved} onClick={() => void generate()}>အတည်ပြုထားသောစာရင်းဖြင့် Scene prompts ထုတ်မယ်</button>
       {board && !pipelineCurrent(value, form, board) && <p role="alert">Scene prompts အဟောင်းဖြစ်နေပါပြီ။ အတည်ပြုထားသောစာရင်းဖြင့် ပြန်ထုတ်ပါ။</p>}

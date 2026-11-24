@@ -2,9 +2,36 @@ import type { ReferenceImage } from "../types";
 
 type GeminiPart = { text?: string; inlineData?: { mimeType: string; data: string } };
 
+export const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
+
+// Previous hardcoded defaults that do not support generateContent on Gemini API endpoints.
+const UNSUPPORTED_DEFAULT_MODELS = new Set(["gemini-3.8-flash"]);
+
+const DEPRECATED_MODEL_PATTERN = /^gemini-(?:1\.|2\.0)/i;
+const PREVIEW_MODEL_PATTERN = /(preview|experimental|exp)/i;
+
+export function resolveStoredGeminiModel(value: string | null | undefined): string {
+  const trimmed = value?.trim() ?? "";
+  if (!trimmed || UNSUPPORTED_DEFAULT_MODELS.has(trimmed.toLowerCase())) {
+    return DEFAULT_GEMINI_MODEL;
+  }
+  return trimmed;
+}
+
+export function pickRecommendedGeminiModel(options: GeminiModelOption[]): GeminiModelOption | undefined {
+  if (!options.length) return undefined;
+  const active = options.filter((item) => !DEPRECATED_MODEL_PATTERN.test(item.id));
+  const pool = active.length ? active : options;
+  return pool.find((item) => item.id === DEFAULT_GEMINI_MODEL)
+    || pool.find((item) => /flash/i.test(item.id) && !PREVIEW_MODEL_PATTERN.test(item.id))
+    || pool.find((item) => /flash/i.test(item.id))
+    || pool.find((item) => !PREVIEW_MODEL_PATTERN.test(item.id))
+    || pool[0];
+}
+
 export function normalizeGeminiModelName(value: string): string {
   let model = value.trim();
-  if (!model) model = "gemini-3.8-flash";
+  if (!model) model = DEFAULT_GEMINI_MODEL;
 
   // Accept an API model ID, models/<id>, or a full Gemini API URL.
   const cleanInput = model.split("?")[0].split("#")[0];
@@ -14,7 +41,7 @@ export function normalizeGeminiModelName(value: string): string {
   if (markerIndex >= 0) {
     model = cleanInput.slice(markerIndex + marker.length);
   } else if (cleanInput.includes("/")) {
-    throw new Error('Invalid Gemini model name. Enter an API model ID such as "gemini-3.8-flash" or a full Gemini models URL.');
+    throw new Error('Invalid Gemini model name. Enter an API model ID such as "' + DEFAULT_GEMINI_MODEL + '" or a full Gemini models URL.');
   } else {
     model = cleanInput;
   }
@@ -24,7 +51,7 @@ export function normalizeGeminiModelName(value: string): string {
   model = model.trim().toLowerCase().replace(/\s+/g, "-");
 
   if (!/^[a-z0-9][a-z0-9._-]*$/.test(model)) {
-    throw new Error('Invalid Gemini model name. Enter an API model ID such as "gemini-3.8-flash" without a URL, "models/" prefix, or ":generateContent" suffix.');
+    throw new Error('Invalid Gemini model name. Enter an API model ID such as "' + DEFAULT_GEMINI_MODEL + '" without a URL, "models/" prefix, or ":generateContent" suffix.');
   }
   return model;
 }
@@ -93,7 +120,8 @@ export async function probeGeminiModel(apiKey: string, modelInput: string): Prom
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: "Reply with exactly OK." }] }],
-        generationConfig: { maxOutputTokens: 8, temperature: 0 },
+        // Omit temperature because newer Gemini 4 models reject deprecated sampling overrides.
+        generationConfig: { maxOutputTokens: 64 },
       }),
     });
     const payload = await response.json().catch(() => ({})) as {
@@ -160,15 +188,22 @@ function extractJson(text: string): unknown {
   }
 }
 
-export async function generateJson<T>(
-  apiKey: string, model: string, prompt: string,
-  referenceImages: ReferenceImage[] = [], signal?: AbortSignal,
-): Promise<T> {
-  const modelId = normalizeGeminiModelName(model);
-  const parts: GeminiPart[] = [{ text: prompt }];
-  referenceImages.forEach((image) => {
-    if (image.data && image.mimeType.startsWith("image/")) parts.push({ inlineData: { mimeType: image.mimeType, data: image.data } });
-  });
+type GenerateJsonPayload = {
+  error?: { message?: string; status?: string };
+  candidates?: Array<{ finishReason?: string; content?: { parts?: Array<{ text?: string }> } }>;
+};
+
+function isUnsupportedModelError(status: number, message: string): boolean {
+  if (status !== 400 && status !== 404) return false;
+  return /proxy_generation_disabled|not supported|not found|does not exist|no longer available/i.test(message);
+}
+
+async function sendGenerateJsonRequest(
+  apiKey: string,
+  modelId: string,
+  parts: GeminiPart[],
+  signal?: AbortSignal,
+): Promise<{ response: Response; payload: GenerateJsonPayload }> {
   const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(modelId) + ":generateContent";
   const response = await fetch(endpoint, {
     method: "POST",
@@ -179,10 +214,45 @@ export async function generateJson<T>(
     }),
     signal,
   });
-  const payload = await response.json().catch(() => ({})) as {
-    error?: { message?: string; status?: string };
-    candidates?: Array<{ finishReason?: string; content?: { parts?: Array<{ text?: string }> } }>;
-  };
+  const payload = await response.json().catch(() => ({})) as GenerateJsonPayload;
+  return { response, payload };
+}
+
+export async function generateJson<T>(
+  apiKey: string, model: string, prompt: string,
+  referenceImages: ReferenceImage[] = [], signal?: AbortSignal,
+): Promise<T> {
+  let modelId = normalizeGeminiModelName(model);
+  const parts: GeminiPart[] = [{ text: prompt }];
+  referenceImages.forEach((image) => {
+    if (image.data && image.mimeType.startsWith("image/")) parts.push({ inlineData: { mimeType: image.mimeType, data: image.data } });
+  });
+
+  let { response, payload } = await sendGenerateJsonRequest(apiKey, modelId, parts, signal);
+
+  if (!response.ok) {
+    const message = payload.error?.message || ("Gemini request failed (" + response.status + ").");
+    // If the configured model is not available for this key, discover a supported model and retry once.
+    if (isUnsupportedModelError(response.status, message)) {
+      const discovered = await listGeminiModels(apiKey, signal).catch(() => []);
+      const fallback = pickRecommendedGeminiModel(discovered.filter((item) => item.id !== modelId));
+      if (fallback) {
+        const retried = await sendGenerateJsonRequest(apiKey, fallback.id, parts, signal);
+        if (retried.response.ok) {
+          modelId = fallback.id;
+          response = retried.response;
+          payload = retried.payload;
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("gemini-model-fallback", { detail: fallback.id }));
+          }
+        } else {
+          const retryMessage = retried.payload.error?.message || message;
+          throw new Error(retryMessage + ' Requested model: "' + fallback.id + '". Open Settings and select another model from the refreshed list.');
+        }
+      }
+    }
+  }
+
   if (!response.ok) {
     const message = payload.error?.message || ("Gemini request failed (" + response.status + ").");
     if (response.status === 400 || response.status === 404) throw new Error(message + ' Requested model: "' + modelId + '". Open Settings and select another model from the refreshed list.');

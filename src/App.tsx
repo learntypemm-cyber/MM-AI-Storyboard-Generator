@@ -2,7 +2,7 @@ import { materializeFullPrompts } from "./lib/fullPrompts";
 import ScreenplayStudio from "./components/ScreenplayStudio";
 import { screenplayChoicesSchema, screenplayRepairSchema, screenplayRequest, screenplayRepairRequest, screenplayCompletenessIssues, requiredScreenplaySceneCount, normalizeExistingScreenplay, screenplaySceneCount, pipelineCurrent, inventorySource, inventoryApproved } from "./lib/screenplayWorkflow";
 import BurmeseDraftEditor from "./components/BurmeseDraftEditor";
-import { draftSource, translationPrompt, validateTranslation } from "./lib/draftTranslation";
+import { draftSource, translationPayload, translationPrompt, validateTranslation } from "./lib/draftTranslation";
 import { sceneDetailRequirements } from "./lib/promptGuidance";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -13,7 +13,10 @@ import {
   Sparkles, Trash2, Upload, Volume2, Wand2, X, Zap, Clock3, ArrowUp, ArrowDown, Lock, Unlock, History,
 } from "lucide-react";
 import type { GeminiModelCheck, GeminiModelOption } from "./lib/gemini";
-import { generateJson, listGeminiModels, probeGeminiModel, testGeminiModel } from "./lib/gemini";
+import {
+  DEFAULT_GEMINI_MODEL, generateJson, listGeminiModels, pickRecommendedGeminiModel,
+  probeGeminiModel, resolveStoredGeminiModel, testGeminiModel,
+} from "./lib/gemini";
 import { assetAsReference, assetHandle, promptWithReferences, readAssets, sceneReferences, writeAssets } from "./lib/assetStore";
 import { prepareAutomaticAssets, referenceImagePrompt, referencePromptPack } from "./lib/automaticAssets";
 import { workflowGuideMM, sceneBackground, referenceCode, sceneReferenceList, scenePreparationMode, sceneImagePrompt, sceneVideoPrompt, sceneInstructions, completePromptText, promptPackageZip } from "./lib/promptPackage";
@@ -23,7 +26,8 @@ import { createArchive, readArchive, presetSchema } from "./lib/projectArchive";
 import ComfyUIStudio from "./components/ComfyUIStudio";
 import AssetStudio from "./components/AssetStudio";
 import ShotBreakdownStudio from "./components/ShotBreakdownStudio";
-import { buildContactSheetPrompt } from "./lib/flowProduction";
+import { buildContactSheetPrompt, flowCompatibilityWarning } from "./lib/flowProduction";
+import { sceneNeighborSummary } from "./lib/sceneContinuity";
 import { auditScene, auditStoryboard } from "./lib/audit";
 import { downloadText, fileSlug, storyboardMarkdown } from "./lib/export";
 import type {
@@ -47,7 +51,6 @@ const DEFAULT_FORM: VideoForm = {
   referenceNotes: "",
   referenceImages: [],
 };
-const GEMINI_DEFAULT = "gemini-3.8-flash";
 const FLOW_MODELS: FlowModel[] = ["Veo 3.1 Fast", "Veo 3.1 Lite", "Veo 3.1 Quality", "Gemini Omni Flash 1.1"];
 const MODES: GenerationMode[] = ["Text to Video", "First Frame", "First and Last Frame", "References to Video", "Video Edit", "Extend"];
 const STYLES: VisualStyle[] = ["Realistic tutorial", "Cinematic live action", "3D animation", "2D motion graphics", "Presenter-led", "Fast-paced social video"];
@@ -64,17 +67,6 @@ function readLocal<T>(key: string, fallback: T): T {
     const raw = localStorage.getItem(key);
     return raw ? JSON.parse(raw) as T : fallback;
   } catch { return fallback; }
-}
-
-function flowCompatibility(form: VideoForm): string | null {
-  if (form.aspectRatio === "1:1") return "Current Flow video output options list portrait and landscape ratios, not square. Switch to 9:16 or 16:9, or verify the active Flow UI.";
-  const durationSupported = form.flowModel === "Gemini Omni Flash 1.1" ? [4, 6, 8, 10] : [4, 6, 8];
-  if (!durationSupported.includes(form.clipDuration)) return form.flowModel + " is listed with " + durationSupported.join(", ") + " second clips in the current Flow guide. Pick a supported length or verify the active Flow UI.";
-  if (form.generationMode === "References to Video" && form.flowModel === "Veo 3.1 Quality") return "References to Video is not listed as supported for Veo 3.1 Quality. Choose Veo 3.1 Fast/Lite or Gemini Omni Flash, then verify the active Flow UI.";
-  if (form.generationMode === "References to Video" && form.flowModel !== "Gemini Omni Flash 1.1" && form.clipDuration !== 8) return "Veo 3.1 reference/ingredients mode is listed as 8 seconds only. Select 8 seconds or use Gemini Omni Flash.";
-  if (form.generationMode === "Video Edit" && form.flowModel !== "Gemini Omni Flash 1.1") return "Video Edit is currently listed for Gemini Omni Flash. Verify support or change the selected model.";
-  if (form.generationMode === "Extend" && form.flowModel !== "Veo 3.1 Lite") return "Extend is limited in the current model guide. Veo 3.1 Lite is the safest choice to try; confirm in Flow before generation.";
-  return null;
 }
 
 function buildStoryboardPrompt(form: VideoForm, concept: VideoConcept): string {
@@ -116,19 +108,21 @@ function buildStoryboardPrompt(form: VideoForm, concept: VideoConcept): string {
 }
 
 function buildSceneRepairPrompt(form: VideoForm, concept: VideoConcept, scene: Scene, storyboard: Storyboard): string {
+  const neighbors = sceneNeighborSummary(scene, storyboard);
   return [
-    'Return valid JSON only with one object under the key "scene". Improve the scene prompt to be self-contained, visually precise, practical for Google Flow, and consistent with the project.',
+    'Return valid JSON only with one object under the key "scene". Improve the scene prompt to be self-contained, visually precise, practical for Google Flow, and consistent with the project and its neighboring scenes.',
     "Topic: " + form.topic, "Visual bible: " + storyboard.visualBible,
     "Continuity rules: " + storyboard.continuityRules.join(" | "),
     "Selected concept: " + concept.title + " - " + concept.summary,
     "Target language: " + form.language, "Aspect ratio: " + form.aspectRatio,
     "Flow model/mode/clip length: " + form.flowModel + " / " + form.generationMode + " / " + form.clipDuration + "s",
     "Reference notes: " + form.referenceNotes,
+    "Neighboring scenes (for exact visual & editorial continuity — never reference them vaguely, repeat concrete visual facts): " + JSON.stringify(neighbors),
     "Current scene JSON: " + JSON.stringify(scene),
     "Visual style: " + form.visualStyle + ". Audio policy: " + form.audioPolicy + ". Text policy: " + form.textPolicy,
     sceneDetailRequirements,
-    'Retain the same scene number and core story purpose, but fix ambiguity and generic actions. Create an English standalone flowPrompt starting exactly with "NO TEXT IN THE IMAGE." unless specific short intentional text is essential. Include full opening and final frames. Never refer to other scenes, never tell Flow to draw captions, and never invent website UI. Voiceover stays in ' + form.language + '.',
-    "Keep flowPrompt time-coded from 00:00 to durationSeconds with camera, named action and named background / A-D angle per beat. Include backgroundAngle for the first beat, sfx, backgroundMusic and an outgoing handoff to the next scene. Keep timing feasible; no forced cuts. Labels and timestamps must not appear in the rendered video.",
+    'Retain the same scene number and core story purpose, but fix ambiguity and generic actions. Create an English standalone flowPrompt starting exactly with "NO TEXT IN THE IMAGE." unless specific short intentional text is essential. Include full opening and final frames that bridge cleanly from neighbors.previousScene.finalFrame (matching it explicitly when previousScene.handoff is CONTINUATION) and into neighbors.nextScene.openingFrame. Never refer to other scenes vaguely, never tell Flow to draw captions, and never invent website UI. Voiceover stays in ' + form.language + '.',
+    "Keep flowPrompt time-coded from 00:00 to durationSeconds with camera, named action and named background / A-D angle per beat. Include backgroundAngle for the first beat, sfx, backgroundMusic and an outgoing handoff to the next scene (use CUT if nextScene is null). Keep timing feasible; no forced cuts. Labels and timestamps must not appear in the rendered video.",
     'Return the full Scene fields: sceneNumber,title,durationSeconds,objective,visualDescription,shotSize,cameraMovement,lighting,mood,action,flowPrompt,voiceover,onscreenText,audioNotes,transition,referenceAssets,negativePrompt,openingFrame,finalFrame,handoff,backgroundAngle,sfx,backgroundMusic. Shape: {"scene":{...}}.'
   ].join("\n");
 }
@@ -177,7 +171,14 @@ function App() {
   const [form, setForm] = useState<VideoForm>(DEFAULT_FORM);
   const [apiKey, setApiKey] = useState(() => { try { return localStorage.getItem(STORAGE.key) ?? ""; } catch { return ""; } });
   const [apiKeyDraft, setApiKeyDraft] = useState("");
-  const [geminiModel, setGeminiModel] = useState(() => { try { return localStorage.getItem(STORAGE.model) ?? GEMINI_DEFAULT; } catch { return GEMINI_DEFAULT; } });
+  const [geminiModel, setGeminiModel] = useState(() => {
+    try {
+      const stored = localStorage.getItem(STORAGE.model);
+      const resolved = resolveStoredGeminiModel(stored);
+      if (stored && stored.trim() !== resolved) localStorage.setItem(STORAGE.model, resolved);
+      return resolved;
+    } catch { return DEFAULT_GEMINI_MODEL; }
+  });
   const [modelDraft, setModelDraft] = useState(geminiModel);
   const [modelOptions, setModelOptions] = useState<GeminiModelOption[]>([]);
   const [modelListKey, setModelListKey] = useState("");
@@ -214,9 +215,19 @@ function App() {
   const navigateStudio = (next: "brief" | "concepts" | "storyboard" | "shots") => { setStep(next); setMobileNavOpen(false); };
 
   useEffect(() => {
+    const handleFallback = (event: Event) => {
+      const nextModel = (event as CustomEvent<string>).detail?.trim();
+      if (!nextModel) return;
+      setGeminiModel(nextModel);
+      try { localStorage.setItem(STORAGE.model, nextModel); } catch { /* ignore storage quota errors */ }
+    };
+    window.addEventListener("gemini-model-fallback", handleFallback);
+    return () => window.removeEventListener("gemini-model-fallback", handleFallback);
+  }, []);
+  useEffect(() => {
     if (!settingsOpen) return;
     setModelDraft(geminiModel);
-  }, [settingsOpen]);
+  }, [settingsOpen, geminiModel]);
   useEffect(() => {
     if (!settingsOpen) return;
     const controller = new AbortController();
@@ -227,7 +238,8 @@ function App() {
       void listGeminiModels(key, controller.signal).then((options) => {
         if (controller.signal.aborted) return;
         setModelOptions(options); setModelListKey(key);
-        setModelDraft((current) => options.some((item) => item.id === current) ? current : options.find((item) => /flash/i.test(item.id) && !/preview|exp/i.test(item.id))?.id || options[0].id);
+        const recommended = pickRecommendedGeminiModel(options)?.id || options[0].id;
+        setModelDraft((current) => options.some((item) => item.id === current) ? current : recommended);
       }).catch((caught) => {
         if (!controller.signal.aborted) setModelListError(caught instanceof Error ? caught.message : "Could not load models.");
       }).finally(() => { if (!controller.signal.aborted) setLoadingModels(false); });
@@ -242,7 +254,7 @@ function App() {
   const projectAssets = assets.filter((asset) => asset.projectId === projectId);
   const castAssets = projectAssets.filter((asset) => asset.kind !== "scene");
   const selectedConcept = concepts.find((concept) => concept.id === selectedConceptId);
-  const compatibility = flowCompatibility(form);
+  const compatibility = flowCompatibilityWarning(form);
   const boardCurrent = Boolean(storyboard && pipelineCurrent(screenplay, form, storyboard));
   const allAudits = useMemo(() => auditStoryboard(storyboard, form), [storyboard, form]);
   const auditCount = useMemo(() => storyboard?.scenes.reduce((sum, scene) => sum + auditScene(scene).filter((item) => !item.ok).length, 0) ?? 0, [storyboard]);
@@ -365,7 +377,7 @@ function App() {
     if (!requireKey()) return;
     setBusy("storyboard"); setSelectedConceptId(concept.id);
     try {
-      const result = await generateJson<Storyboard>(apiKey.trim(), geminiModel.trim() || GEMINI_DEFAULT, buildStoryboardPrompt(form, concept) + "\nDRAFT REVIEW MODE: Override English-output instructions above. Write ALL descriptive scene fields and flowPrompt in Burmese so the user can edit them first. Keep JSON keys, IDs, enum values and timestamps unchanged. Keep voiceover in the requested spoken language. Do not translate to English yet.", form.referenceImages);
+      const result = await generateJson<Storyboard>(apiKey.trim(), geminiModel.trim() || DEFAULT_GEMINI_MODEL, buildStoryboardPrompt(form, concept) + "\nDRAFT REVIEW MODE: Override English-output instructions above. Write ALL descriptive scene fields and flowPrompt in Burmese so the user can edit them first. Keep JSON keys, IDs, enum values and timestamps unchanged. Keep voiceover in the requested spoken language. Do not translate to English yet.", form.referenceImages);
       if (!Array.isArray(result.scenes) || !result.scenes.length) throw new Error("The response didn't include scenes. Try again or shorten your brief.");
       let scenes: Scene[] = result.scenes.map((scene, index) => ({
         ...scene, backgroundAngle: ["A", "B", "C", "D"].includes(scene.backgroundAngle || "") ? scene.backgroundAngle : "A", id: makeId(), sceneNumber: Number(scene.sceneNumber) || index + 1,
@@ -395,7 +407,7 @@ function App() {
     if (!storyboard || busy || !requireKey()) return;
     setBusy("translation"); setError("");
     try {
-      const raw = await generateJson<unknown>(apiKey.trim(), geminiModel, "Translate all descriptive fields of this storyboard and reference prompts into Burmese for editing. Return the entire same JSON structure. Preserve IDs, scene order, timing, technical enum values, exact dialogue/voiceover/captions and reference links. Do not add or remove content.\n" + JSON.stringify(storyboard));
+      const raw = await generateJson<unknown>(apiKey.trim(), geminiModel, "Translate all descriptive fields of this storyboard and reference prompts into Burmese for editing. Return the entire same JSON structure. Preserve IDs, scene order, timing, technical enum values, exact dialogue/voiceover/captions and reference links. Do not add or remove content.\n" + JSON.stringify(translationPayload(storyboard)));
       const draft = validateTranslation(raw, storyboard);
       remember("Before Burmese draft conversion");
       setStoryboard({ ...draft, promptLanguage: "my" });
@@ -479,7 +491,7 @@ function App() {
             "\nIssues identified after the previous attempt: " + (remaining.length ? remaining.join(", ") : "None identified yet; follow every requirement carefully.") +
             "\nReference registry: " + linked.map((asset) => assetHandle(asset) + " = " + asset.title).join("; ");
           const result = await generateJson<{ scene: Partial<Scene> }>(
-            apiKey.trim(), geminiModel.trim() || GEMINI_DEFAULT, prompt, refs,
+            apiKey.trim(), geminiModel.trim() || DEFAULT_GEMINI_MODEL, prompt, refs,
           );
           if (!result.scene || typeof result.scene.flowPrompt !== "string" || !result.scene.flowPrompt.trim()) {
             throw new Error("No updated scene prompt returned.");
@@ -551,25 +563,41 @@ function App() {
     try {
       const archive = await readArchive(file);
       const newId = makeId();
-      const assetIds = new Map(archive.assets.map((asset) => [asset.id, makeId()]));
-      for (const board of [archive.project.storyboard, ...(archive.project.history || []).map((item) => item.storyboard)]) for (const item of board?.referencePlan || []) if (!assetIds.has(item.id)) assetIds.set(item.id, makeId());
-      for (const ref of archive.project.screenplay?.inventory?.references || []) if (!assetIds.has(ref.id)) assetIds.set(ref.id, makeId());
+      const assetIds = new Map<string, string>();
+      const remapId = (existingId: string): string => {
+        const mapped = assetIds.get(existingId);
+        if (mapped) return mapped;
+        const freshId = makeId();
+        assetIds.set(existingId, freshId);
+        return freshId;
+      };
+      for (const asset of archive.assets) remapId(asset.id);
       const importedForm = { ...DEFAULT_FORM, ...archive.project.form, referenceImages: [] };
       const previousWorkflow = archive.project.screenplay;
       const importedWorkflow = previousWorkflow ? structuredClone(previousWorkflow) : undefined;
       if (importedWorkflow?.inventory) {
-        importedWorkflow.inventory.references = importedWorkflow.inventory.references.map(ref => ({ ...ref, id: assetIds.get(ref.id)! }));
-        importedWorkflow.inventory.scenes = importedWorkflow.inventory.scenes.map(scene => ({ ...scene, referenceIds: scene.referenceIds.map(id => assetIds.get(id)!) }));
+        importedWorkflow.inventory.references = importedWorkflow.inventory.references.map((ref) => ({ ...ref, id: remapId(ref.id) }));
+        importedWorkflow.inventory.scenes = importedWorkflow.inventory.scenes.map((scene) => ({ ...scene, referenceIds: scene.referenceIds.map(remapId) }));
         if (previousWorkflow && inventoryApproved(previousWorkflow, importedForm)) importedWorkflow.approvedInventory = inventorySource(importedWorkflow, importedForm);
       }
-      const remapBoard = (board: Storyboard | null): Storyboard | null => board ? { ...board, referencePlan: board.referencePlan?.map((item) => ({ ...item, id: assetIds.get(item.id)! })), scenes: board.scenes.map((scene) => ({ ...scene, assetIds: scene.assetIds?.map((id) => assetIds.get(id)!) })) } : null;
-      const remappedStoryboard = remapBoard(archive.project.storyboard);
+      const remapBoard = (board: Storyboard): Storyboard => ({
+        ...board,
+        referencePlan: board.referencePlan?.map((item) => ({ ...item, id: remapId(item.id) })),
+        scenes: board.scenes.map((scene) => ({ ...scene, assetIds: scene.assetIds?.map(remapId) })),
+      });
+      const remappedStoryboard = archive.project.storyboard ? remapBoard(archive.project.storyboard) : null;
       if (remappedStoryboard && importedWorkflow && pipelineCurrent(previousWorkflow, importedForm, archive.project.storyboard)) {
         remappedStoryboard.pipelineSource = inventorySource(importedWorkflow, importedForm);
         remappedStoryboard.englishJson = undefined; remappedStoryboard.englishSource = undefined;
       }
-      const project = { ...archive.project, screenplay: importedWorkflow, id: newId, storyboard: remappedStoryboard, history: archive.project.history?.map((version) => ({ ...version, storyboard: remapBoard(version.storyboard)! })) };
-      await writeAssets(archive.assets.map((asset) => ({ ...asset, handle: assetHandle(asset), id: assetIds.get(asset.id)!, projectId: newId })));
+      const project = {
+        ...archive.project,
+        screenplay: importedWorkflow,
+        id: newId,
+        storyboard: remappedStoryboard,
+        history: archive.project.history?.map((version) => ({ ...version, storyboard: remapBoard(version.storyboard) })),
+      };
+      await writeAssets(archive.assets.map((asset) => ({ ...asset, handle: assetHandle(asset), id: remapId(asset.id), projectId: newId })));
       if (!await loadProject(project, archive.references)) return;
       setSavedProjects((items) => [project, ...items.filter((item) => item.id !== project.id)]);
       setPresets((items) => [...items, ...archive.presets.filter((preset) => !items.some((item) => item.name === preset.name)).map((preset) => ({ ...preset, id: makeId() }))].slice(0, 50));
@@ -736,9 +764,11 @@ function App() {
       }
 
       const selectedWorks = results.some((item) => item.modelId === modelDraft && item.status === "ready");
-      const recommended = results.find((item) => item.status === "ready" && /flash/i.test(item.modelId) && !/(preview|experimental|exp)/i.test(item.modelId))
-        || results.find((item) => item.status === "ready" && /flash/i.test(item.modelId))
-        || results.find((item) => item.status === "ready");
+      const readyOptions = results
+        .filter((item) => item.status === "ready")
+        .map((item) => ({ id: item.modelId, displayName: item.displayName }));
+      const recommendedOption = pickRecommendedGeminiModel(readyOptions);
+      const recommended = recommendedOption ? results.find((item) => item.modelId === recommendedOption.id) : undefined;
 
       if (!selectedWorks && recommended) {
         setModelDraft(recommended.modelId);
@@ -775,12 +805,22 @@ function App() {
     } catch { setGeminiTestResult({ ok: false, message: "Could not remove the saved key. Check browser storage settings and retry." }); }
   };
   const saveApiSettings = () => {
+    const key = apiKeyDraft.trim();
     if (!persistApiKey(apiKeyDraft)) return;
     try {
       // Model discovery must not prevent saving a key, including when offline.
       if (validModelSelection) {
         localStorage.setItem(STORAGE.model, modelDraft);
         setGeminiModel(modelDraft);
+      } else if (loadingModels && key) {
+        // If Save was clicked while models were still loading, sync a supported model once discovery finishes.
+        void listGeminiModels(key).then((options) => {
+          if (options.some((item) => item.id === geminiModel)) return;
+          const recommended = pickRecommendedGeminiModel(options)?.id;
+          if (!recommended) return;
+          setGeminiModel(recommended);
+          try { localStorage.setItem(STORAGE.model, recommended); } catch { /* ignore storage quota errors */ }
+        }).catch(() => { /* offline or discovery failed; runtime fallback still handles retries */ });
       }
       setSettingsOpen(false); setGeminiTestResult(null);
       setNotice("API key saved in this browser. Use the same website address and browser to keep it after refresh.");
@@ -1138,7 +1178,7 @@ function App() {
             <div className="end-actions"><button className="secondary-button" onClick={() => setStep("concepts")}><ArrowLeft size={16} /> Change concept</button><button className="quiet-button" onClick={() => void copyText(completePromptText(storyboard, form), "Complete prompt package")}><Copy size={15} /> Copy all prompts</button><button className="primary-button" onClick={exportMarkdown}><Download size={16} /> Export complete storyboard <ChevronRight size={16} /></button></div>
           </section>}
 
-          {storyboard && step === "shots" && pipelineCurrent(screenplay, form, storyboard) && <ShotBreakdownStudio board={storyboard} form={form} assets={projectAssets} apiKey={apiKey.trim()} model={geminiModel.trim() || GEMINI_DEFAULT} busy={Boolean(busy) || !hydrated} requireKey={requireKey} onChange={setStoryboard} onBusy={setBusy} onError={setError} onDownloadZip={() => void downloadFlowScenes()} onSave={() => void saveProject()} />}
+          {storyboard && step === "shots" && pipelineCurrent(screenplay, form, storyboard) && <ShotBreakdownStudio board={storyboard} form={form} assets={projectAssets} apiKey={apiKey.trim()} model={geminiModel.trim() || DEFAULT_GEMINI_MODEL} busy={Boolean(busy) || !hydrated} requireKey={requireKey} onChange={setStoryboard} onBusy={setBusy} onError={setError} onDownloadZip={() => void downloadFlowScenes()} onSave={() => void saveProject()} />}
 
           <footer className="page-footer"><span>MM Storyboard Studio</span><span>Prompt generation only · Videos are created separately in Google Flow</span><button onClick={() => { setApiKeyDraft(apiKey); setSettingsOpen(true); }}>API & privacy settings</button></footer>
           </div>

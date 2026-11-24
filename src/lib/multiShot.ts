@@ -1,6 +1,8 @@
 import { z } from "zod";
 import type { ImageAsset, Scene, ShotBreakdown, Storyboard, VideoForm } from "../types";
 import { assetHandle } from "./assetStore";
+import { flowCompatibilityIssues } from "./flowProduction";
+import { sceneNeighborSummary } from "./sceneContinuity";
 
 const promptText = z.string().trim().min(1).max(30000);
 export const generatedShotSchema = z.object({
@@ -113,6 +115,7 @@ export function shotBreakdownRequest(scene: Scene, board: Storyboard, form: Vide
       sfx: scene.sfx, backgroundMusic: scene.backgroundMusic, backgroundAngle: scene.backgroundAngle, handoff: scene.handoff,
     },
     availableReferences: references,
+    adjacentScenes: sceneNeighborSummary(scene, board),
     settings: {
       visualStyle: form.visualStyle, aspectRatio: form.aspectRatio, language: form.language,
       selectedFlowModel: form.flowModel, generationMode: form.generationMode, clipDurationSeconds: form.clipDuration,
@@ -122,7 +125,7 @@ export function shotBreakdownRequest(scene: Scene, board: Storyboard, form: Vide
   return [
     "You are a professional film director and Google Flow prompt engineer. Return valid JSON only: {shots:[...]}.",
     "Break the ONE supplied screenplay scene into " + (count === "auto" ? "1 to 4 distinct, chronological, filmable shots. Prefer ONE shot for a simple action; add coverage only when necessary" : count + " distinct, chronological, filmable shots") + ". These shot cards are individual clip prompts the user will manually generate in Google Flow and assemble in an external video editor. Do not create images or videos.",
-    "Preserve the original scene's story, character identities, wardrobe, props, location, dialogue and outcome. Do not invent characters, plot events, products or locations. Ensure chronological continuity across the shot list: each later shot's opening state must plausibly follow the preceding shot's final state, including who holds which prop, body position, wardrobe and physical condition. Describe that incoming state in full inside each prompt; never use vague previous-shot references. Vary framing intentionally (establishing wide, medium action, close-up insert, or reaction) only when each angle adds a clear storytelling purpose. Avoid redundant coverage.",
+    "Preserve the original scene's story, character identities, wardrobe, props, location, dialogue and outcome. Do not invent characters, plot events, products or locations. Ensure chronological continuity across the shot list AND with adjacentScenes: Shot 1's opening state must bridge cleanly from adjacentScenes.previousScene.finalFrame (matching posture, held props, wardrobe, lighting and position when previousScene.handoff is CONTINUATION), each later shot's opening state must plausibly follow the preceding shot's final state, and the last shot's finalFrame must set up adjacentScenes.nextScene.openingFrame cleanly when present. Describe incoming state in full inside each prompt; never use vague previous-shot references. Vary framing intentionally (establishing wide, medium action, close-up insert, or reaction) only when each angle adds a clear storytelling purpose. Avoid redundant coverage.",
     "Each shot must stand alone as a complete, detailed Burmese draft that can later be translated into a copy-paste English video prompt. Keep required policy markers exact. Follow the user text policy in settings.textPolicy. For the default no-readable-text policy, start flowPrompt with exactly 'NO TEXT IN THE IMAGE.'. Only use 'INTENTIONAL TEXT IN THE IMAGE: ...' when the user explicitly specifies exact words and where they should appear. Never invent text. Include subject appearance, exact environment, one clear primary action, composition, shot size, camera movement, lighting, mood, temporal movement, and explicit opening and final frames. Never say 'same as the previous shot' or 'as before', and never rely on hidden model memory. Do not ask Flow to render camera labels, shot numbers, subtitles, readable UI, grids, reference labels or watermarks unless the user explicitly requests that exact visible text.",
     "Use 2 to 4 contiguous timed action ranges inside each flowPrompt, beginning at 00:00 and ending at 00:" + String(form.clipDuration).padStart(2, "0") + ". These are directions within one continuous setup, not a sequence of cuts; avoid camera resets. No gaps, overlaps or invented action. Time labels must never appear as visible text.",
     "When a provided reference has a handle, repeat that exact canonical @Handle in every applicable imagePrompt and flowPrompt; never invent, rename or alter a provided handle. Keep exact asset titles in referenceAssets. These prompts will be used with the matching reference image attachments.",
@@ -193,12 +196,7 @@ export function validateShotPrompt(shot: ShotBreakdown, form: VideoForm, board: 
     if (!prompt.includes(handle)) issues.push("Video prompt should include the attached reference handle " + handle + ".");
     if (!imagePrompt.includes(handle)) issues.push("Opening still prompt should include the attached reference handle " + handle + ".");
   }
-  const supportedDurations = form.flowModel === "Veo 3.1 Quality" ? [8] : form.flowModel === "Gemini Omni Flash 1.1" ? [4, 6, 8, 10] : [4, 6, 8];
-  if (!supportedDurations.includes(form.clipDuration)) issues.push(form.flowModel + " is not listed with " + form.clipDuration + "s clips for this Flow workflow. Verify the active model options.");
-  if (form.generationMode === "References to Video" && form.flowModel === "Veo 3.1 Quality") issues.push("References to Video is not listed for Veo 3.1 Quality.");
-  if (form.generationMode === "References to Video" && form.flowModel !== "Gemini Omni Flash 1.1" && form.clipDuration !== 8) issues.push("Veo reference mode is listed as 8 seconds only.");
-  if (form.generationMode === "Video Edit" && form.flowModel !== "Gemini Omni Flash 1.1") issues.push("Video Edit is currently listed for Gemini Omni Flash only; verify Flow.");
-  if (form.generationMode === "Extend" && form.flowModel !== "Veo 3.1 Lite") issues.push("Extend should be checked with Veo 3.1 Lite in the active Flow UI.");
+  issues.push(...flowCompatibilityIssues(form));
   if (shot.durationSeconds !== form.clipDuration) issues.push("Duration differs from the selected Flow clip length (" + form.clipDuration + "s). Check the active model's supported duration.");
   return issues;
 }

@@ -4,6 +4,9 @@ import JSZip from "jszip";
 import type { ImageAsset, ReferencePlanItem, Scene, Storyboard, VideoForm } from "../types";
 import { referenceImagePrompt, referenceImagePromptMyanmar } from "./automaticAssets";
 import { shotPackageText, shotPromptText, shotImagePromptText } from "./multiShot";
+import { adjacentScenes, incomingContinuityContext, outgoingContinuityContext, previousContinuousScene } from "./sceneContinuity";
+
+export { previousContinuousScene };
 
 export function referenceCode(item: ReferencePlanItem, board: Storyboard): string {
   const peers = (board.referencePlan || []).filter((entry) => entry.kind === item.kind);
@@ -15,11 +18,6 @@ export const angleNames = { A: "front", B: "right side", C: "back / reverse", D:
 export function sceneBackground(scene: Scene, board: Storyboard): string {
   const angle = scene.backgroundAngle || "A";
   return scenePlanReferences(scene, board).filter((item) => item.kind === "background").map((item) => referenceCode(item, board) + " — " + item.title + " — " + angle + " / " + angleNames[angle]).join("; ") || "Use the scene's described environment; no separate background sheet.";
-}
-export function previousContinuousScene(scene: Scene, board: Storyboard): Scene | undefined {
-  const index = board.scenes.findIndex((item) => item.id === scene.id);
-  const previous = index > 0 ? board.scenes[index - 1] : undefined;
-  return previous?.handoff === "CONTINUATION" ? previous : undefined;
 }
 export function workflowGuideMM(): string {
   return "Flow မှာလုပ်ရန် အစီအစဉ်\n\n၁။ references ထဲက Character / Background prompt များဖြင့် 16:9 reference sheet များထုတ်ပါ။ ဇာတ်ကောင်တူ၊ နေရာတူလျှင် ရှိပြီးသားပုံကို ပြန်သုံးပါ။\n၂။ Scene တစ်ခုချင်းစီမှာ ဖော်ပြထားတဲ့ C01 / B01 စတဲ့ reference ပုံများကို တွဲထည့်ပါ။ Background A = ရှေ့၊ B = ညာ၊ C = နောက်၊ D = ဘယ် ဖြစ်ပါတယ်။\n၃။ scene-image-prompt ဖြင့် တစ်ကွက်တည်း opening image ထုတ်ပါ။ Reference sheet ကို video start frame အဖြစ် တိုက်ရိုက်မသုံးပါနှင့်။\n၄။ Opening image ကို start frame အဖြစ်ထည့်ပြီး video-prompt ကိုသုံးပါ။ Flow မှာ ရနိုင်တဲ့ duration နှင့် aspect ratio ကိုရွေးပါ။\n၅။ ဆက်တိုက် scene ဖြစ်လျှင် အရင် clip နောက်ဆုံး frame ကို နောက် clip start frame အဖြစ် ပြန်သုံးပါ။ ဝတ်စုံ၊ ပစ္စည်း၊ နေရာ၊ လှုပ်ရှားမှု ဆက်စပ်မှုကိုစစ်ပါ။\n၆။ SFX / Music / Voiceover ကိုစစ်ပြီး caption များကို editing မှာထည့်ပါ။ App က prompt များသာထုတ်ပေးပြီး ပုံနှင့် video ကို Flow မှာ ကိုယ်တိုင်ထုတ်ရပါမယ်။";
@@ -38,9 +36,11 @@ function referenceDescriptions(scene: Scene, board: Storyboard): string {
 }
 export function sceneImagePrompt(scene: Scene, board: Storyboard, form: VideoForm): string {
   if (scene.fullImagePrompt !== undefined) return scene.fullImagePrompt;
+  const incomingBridge = incomingContinuityContext(scene, board, "en");
   return ["GENERATE ONE FINISHED SCENE IMAGE NOW. NO TEXT IN THE IMAGE.",
     "Create a single opening-frame still, not a collage or written plan. Do not render reference codes as text.",
     "Opening frame: " + (scene.openingFrame || scene.visualDescription),
+    incomingBridge ? "SCENE CONTINUITY FROM PREVIOUS SCENE: " + incomingBridge : "",
     "BACKGROUND / OPENING ANGLE: " + sceneBackground(scene, board),
     "Composition: " + scene.visualDescription, "Shot size: " + scene.shotSize,
     "Lighting: " + scene.lighting + ". Mood: " + scene.mood,
@@ -50,7 +50,7 @@ export function sceneImagePrompt(scene: Scene, board: Storyboard, form: VideoFor
     referenceSheetDirections(scene, board),
     "Depict only the opening moment, before the action develops. No extra people, duplicate subjects, captions or watermarks.",
     "Avoid: " + scene.negativePrompt,
-  ].join("\n\n");
+  ].filter(Boolean).join("\n\n");
 }
 export function sceneVideoPrompt(scene: Scene, board: Storyboard): string {
   if (scene.fullVideoPrompt !== undefined) return scene.fullVideoPrompt;
@@ -59,16 +59,23 @@ export function sceneVideoPrompt(scene: Scene, board: Storyboard): string {
     language: "en",
     background: "[Background / opening angle] " + sceneBackground(scene, board),
     startFromPrevious: previous && scenePreparationMode(scene, board) === "image-to-video" ? previous.finalFrame : undefined,
+    incomingContinuity: incomingContinuityContext(scene, board, "en"),
+    outgoingContinuity: outgoingContinuityContext(scene, board, "en"),
     references: referenceDescriptions(scene, board) + "\n" + referenceSheetDirections(scene, board),
     imageMode: scenePreparationMode(scene, board) === "image-to-video",
   });
 }
 export function sceneInstructions(scene: Scene, board: Storyboard): string {
   const previous = previousContinuousScene(scene, board);
+  const { next } = adjacentScenes(scene, board);
   const imageMode = scenePreparationMode(scene, board) === "image-to-video";
+  const outgoingNote = next
+    ? "\nNext scene handoff (to Scene " + next.sceneNumber + "): " + (scene.handoff === "CONTINUATION" ? "CONTINUATION — export this clip's final frame as the start frame of Scene " + next.sceneNumber : "CUT") + (scene.transition.trim() ? " (" + scene.transition.trim() + ")" : "")
+    : "";
   return "Scene " + scene.sceneNumber + ": " + scene.title + "\nDuration target: " + scene.durationSeconds + " seconds\nReferences: " + sceneReferenceList(scene, board) + "\nBackground: " + sceneBackground(scene, board) + "\n" +
     (imageMode ? previous ? "၁။ Scene " + previous.sceneNumber + " clip ၏ နောက်ဆုံး frame ကို ထုတ်ယူပြီး ဒီ scene အတွက် start frame အဖြစ်သုံးပါ။\n၂။ video-prompt.txt ကိုသုံးပြီး လှုပ်ရှားမှုကို ဆက်ပါ။ Opening image prompt ကို အစားထိုးပုံလိုမှသုံးပါ။" : "၁။ အထက်ပါ reference sheet များကို Flow မှာ ထုတ်ပါ / ပြန်သုံးပါ။\n၂။ Reference ပုံများတွဲထည့်ပြီး scene-image-prompt.txt ဖြင့် တစ်ကွက်တည်း opening still ထုတ်ပါ။\n၃။ အဲဒီပုံကို start frame အဖြစ်သုံးပြီး video-prompt.txt ဖြင့် video ထုတ်ပါ။" : "video-prompt.txt ကို Flow text-to-video မှာသုံးပါ။ Scene image prompt သည် optional ဖြစ်ပါတယ်။" ) +
     (previous && !imageMode ? "\nဆက်တိုက် scene ဖြစ်ပါတယ်။ နောက်ဆုံး frame ပြန်သုံးရန် image-to-video ကိုရွေးပါ။" : "") +
+    outgoingNote +
     "\nဝတ်စုံ၊ ပစ္စည်း၊ နေရာ၊ အလင်းနှင့် လှုပ်ရှားမှုကို စစ်ပြီးမှ နောက် scene ဆက်ပါ။ Caption ကို editing မှာထည့်ပါ။ Flow မှာ ရနိုင်သော duration / aspect ratio ကိုရွေးပါ။";
 }
 export function completePromptText(board: Storyboard, form: VideoForm): string {
@@ -101,10 +108,12 @@ function referenceDescriptionsMyanmar(scene: Scene, board: Storyboard): string {
 }
 export function sceneImagePromptMyanmar(scene: Scene, board: Storyboard, form: VideoForm): string {
   if (scene.fullImagePrompt !== undefined) return scene.fullImagePrompt;
+  const incomingBridge = incomingContinuityContext(scene, board, "my");
   return [
     "ဤဇာတ်ကွက်အတွက် အပြီးသတ်အဖွင့်ပုံတစ်ပုံတည်းကို ဖန်တီးပါ။ ပုံထဲတွင် မလိုအပ်သောစာသား မပါစေရ။",
     "Collage သို့မဟုတ် စာဖြင့်ရှင်းပြထားသော plan မဟုတ်ဘဲ ဗီဒီယိုစတင်ချိန်၏ တစ်ကွက်တည်း still image ဖြစ်ရမည်။ Reference code များကို ပုံထဲတွင် မရေးပါနှင့်။",
     "အဖွင့်ပုံ: " + (scene.openingFrame || scene.visualDescription),
+    incomingBridge ? "ယခင် Scene နှင့် ချိတ်ဆက်မှု: " + incomingBridge : "",
     "နောက်ခံ / အဖွင့်ကင်မရာထောင့်: " + sceneBackgroundMyanmar(scene, board),
     "ဖွဲ့စည်းပုံနှင့် မြင်ကွင်း: " + scene.visualDescription,
     "ရိုက်ကွက်အရွယ်အစား: " + scene.shotSize,
@@ -125,6 +134,8 @@ export function sceneVideoPromptMyanmar(scene: Scene, board: Storyboard): string
     language: "my",
     background: "နောက်ခံ / အဖွင့်ထောင့်: " + sceneBackgroundMyanmar(scene, board),
     startFromPrevious: previous && scenePreparationMode(scene, board) === "image-to-video" ? previous.finalFrame : undefined,
+    incomingContinuity: incomingContinuityContext(scene, board, "my"),
+    outgoingContinuity: outgoingContinuityContext(scene, board, "my"),
     references: referenceDescriptionsMyanmar(scene, board),
     imageMode: scenePreparationMode(scene, board) === "image-to-video",
   });

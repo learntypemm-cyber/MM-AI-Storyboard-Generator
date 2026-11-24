@@ -96,7 +96,7 @@ const visualStyleMyanmar: Record<VisualStyle, string> = {
 const backgroundTimeMyanmar: Record<string, string> = {
   "Soft daylight from a nearby window": "အနီးရှိ ပြတင်းပေါက်မှ နူးညံ့သော နေ့အလင်းရောင်",
   "Warm morning sunlight": "နွေးထွေးသော နံနက်ခင်း နေရောင်",
-  "Bright neutral studio lighting": "တောက်ပပြီး အရောင်မ偏သော studio အလင်းရောင်",
+  "Bright neutral studio lighting": "တောက်ပပြီး အရောင်မယိမ်းသော studio အလင်းရောင်",
   "Golden hour, late afternoon": "နေ့လယ်နောက်ပိုင်း ရွှေရောင်နေရောင်ချိန်",
   "Quiet evening with practical lamps": "အခန်းသုံးမီးများဖြင့် ငြိမ်သက်သော ညနေခင်း",
   "Blue-hour cinematic lighting": "နေဝင်ချိန်အပြာရောင် ရုပ်ရှင်ဆန်သောအလင်းရောင်",

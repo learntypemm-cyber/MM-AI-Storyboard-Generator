@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ImageAsset, Scene, ShotBreakdown, Storyboard, VideoForm } from "../types";
 import { shotBreakdownOutputSchema, shotBreakdownRequest, shotImagePromptText, shotPackageText, validateShotPrompt } from "./multiShot";
 import { shotSourceSnapshot, shotNeedsReview, shotReferences, shotTranslationSource, validateShotTranslation, translatedShot } from "./multiShot";
+import { flowCompatibilityWarning } from "./flowProduction";
 import { storyboardSchema } from "./projectArchive";
 
 const form: VideoForm = {
@@ -151,5 +152,26 @@ describe("multi-shot breakdown", () => {
     expect(packaged).toContain("GOOGLE FLOW VIDEO PROMPT");
     expect(packaged).toContain("NO TEXT IN THE IMAGE.");
     expect(packaged).toContain("NOT APPROVED - review the opening still in Google Flow before using the video prompt.");
+  });
+
+  it("normalizes non-my promptLanguage values to undefined while preserving my", () => {
+    const parsed = storyboardSchema.parse({
+      ...board,
+      promptLanguage: "en",
+      scenes: [{ ...scene, shots: [{ ...shot, promptLanguage: "English" }, { ...shot, id: "shot-2", shotNumber: 2, promptLanguage: null }, { ...shot, id: "shot-3", shotNumber: 3, promptLanguage: "my" }] }],
+    });
+    expect(parsed.promptLanguage).toBeUndefined();
+    expect(parsed.scenes[0].shots?.[0].promptLanguage).toBeUndefined();
+    expect(parsed.scenes[0].shots?.[1].promptLanguage).toBeUndefined();
+    expect(parsed.scenes[0].shots?.[2].promptLanguage).toBe("my");
+  });
+
+  it("applies the same Flow model duration rules across brief warnings and shot validation", () => {
+    const quality6s = { ...form, flowModel: "Veo 3.1 Quality" as const, clipDuration: 6 };
+    const warning = flowCompatibilityWarning(quality6s);
+    expect(warning).toContain("Veo 3.1 Quality");
+    expect(warning).toContain("8 second");
+    expect(validateShotPrompt({ ...shot, durationSeconds: 6 }, quality6s, board, scene)).toContain(warning);
+    expect(flowCompatibilityWarning({ ...quality6s, clipDuration: 8 })).toBeNull();
   });
 });

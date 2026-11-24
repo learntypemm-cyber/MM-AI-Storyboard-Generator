@@ -192,6 +192,14 @@ button:focus-visible,summary:focus-visible,input:focus-visible,textarea:focus-vi
 .cinema-app .v2-detail-tabs{position:static;top:auto}
 .cinema-app .v2-scene-editor h3{padding:15px;margin:0}
 .cinema-app .v2-scene-editor .scene-fieldset{padding:14px}
+.cinema-app .scene-bridge-panel{margin:10px 14px;padding:12px 14px;border:1px solid #3c4b66;border-radius:11px;background:#1d2a3d;display:flex;flex-direction:column;gap:10px}
+.cinema-app .scene-bridge-panel>strong{font-size:11px;letter-spacing:.04em;color:#aeb9ff}
+.cinema-app .scene-bridge-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.cinema-app .scene-bridge-card{padding:10px 12px;border:1px solid #36455e;border-radius:9px;background:#152030;display:flex;flex-direction:column;gap:7px}
+.cinema-app .scene-bridge-label{font-size:10px;font-weight:800;color:#93a7d0}
+.cinema-app .scene-bridge-card p{margin:0;font-size:12px;line-height:1.55;color:#e0e8f7}
+.cinema-app .scene-bridge-card small{font-size:11px;color:#99acc9}
+.cinema-app .scene-bridge-card button{align-self:flex-start;margin-top:2px;font-size:11px;padding:7px 10px}
 .cinema-app .alert{border-radius:10px}
 @media(max-width:1260px){.cinema-content{padding:22px 24px}.cinema-nav-actions button{font-size:0;padding:11px}.cinema-nav-actions button svg{width:17px;height:17px}.cinema-app .studio-storyboard-workspace{grid-template-columns:minmax(0,1fr) 300px}.cinema-brand small{letter-spacing:.04em}}
 @media(max-width:1050px){.cinema-heading{display:block}.cinema-heading-stats{justify-content:flex-start;margin-top:16px}.cinema-nav-tab{padding:9px}.cinema-app .studio-storyboard-workspace{grid-template-columns:1fr}.cinema-app .studio-inspector{position:static;order:2}.cinema-app .studio-scene-cover{height:clamp(240px,48vw,450px)}.cinema-app .v2-focused-scene,.cinema-app .v2-assets-workspace,.cinema-app .script-reference-workspace,.cinema-app .script-review-workspace{grid-template-columns:1fr}.cinema-app .v2-assets-list,.cinema-app .v2-scene-list,.cinema-app .script-reference-list,.cinema-app .script-inventory-scene-list{flex-direction:row;max-height:none;overflow-x:auto}.cinema-app .v2-assets-list button,.cinema-app .v2-scene-list button,.cinema-app .script-reference-list button,.cinema-app .script-inventory-scene-list button{flex:0 0 160px}.cinema-app .v2-asset-editor{grid-column:1}}

@@ -48,10 +48,24 @@ function safeBeats(scene: Scene): Beat[] {
 }
 
 /** The full custom prompt is never overwritten; callers decide when to opt in. */
-export function cinematicAnimationPrompt(scene: Scene, board: Storyboard, options: { language: "en" | "my"; background: string; startFromPrevious?: string; references: string; imageMode: boolean }): string {
+export function cinematicAnimationPrompt(
+  scene: Scene,
+  board: Storyboard,
+  options: {
+    language: "en" | "my";
+    background: string;
+    startFromPrevious?: string;
+    incomingContinuity?: string;
+    outgoingContinuity?: string;
+    references: string;
+    imageMode: boolean;
+  },
+): string {
   const my = options.language === "my";
   const duration = Math.max(1, Math.round(scene.durationSeconds));
   const previous = options.startFromPrevious?.trim();
+  const incomingBridge = options.incomingContinuity?.trim();
+  const outgoingBridge = options.outgoingContinuity?.trim();
   const sceneStart = previous ? (my
     ? "ယခင် clip ၏ တကယ့်နောက်ဆုံး frame ကို စတင်ပုံအဖြစ် သုံးပါ။ အခြား opening still ကို အစားထိုးမသုံးပါနှင့်။"
     : "Use the actual final frame of the preceding clip as the start frame, not a different opening still.")
@@ -84,9 +98,10 @@ export function cinematicAnimationPrompt(scene: Scene, board: Storyboard, option
     "CHARACTER CONTINUITY:\n" + continuity + "\n" + (my ? "Reference များ:" : "References:") + "\n" + options.references,
     (my ? "LOCATION & LOOK:" : "LOCATION & LOOK:") + "\n" + scene.visualDescription + "\n" + options.background + "\n" + board.visualBible + "\n" + (my ? "အလင်း: " : "Lighting: ") + scene.lighting + ". " + (my ? "ခံစားချက်: " : "Mood: ") + scene.mood,
     previous ? (my ? "ယခင် clip ၏ အဆုံးအနေအထား: " : "Incoming state from previous clip: ") + previous : "",
+    incomingBridge ? (my ? "SCENE ချိတ်ဆက်မှု (အဝင်):\n" : "SCENE CONTINUITY BRIDGE (INCOMING):\n") + incomingBridge : "",
     "AUDIO:\n" + audio,
     "DIALOGUE:\n" + dialogue,
-    "ENDING FRAME:\n" + ending,
+    "ENDING FRAME:\n" + ending + (outgoingBridge ? "\n" + outgoingBridge : ""),
     scene.onscreenText?.trim() ? (my ? "သတ်မှတ်ထားသော မျက်နှာပြင်စာသားသာ အသုံးပြုပါ: " : "Only render the explicitly requested on-screen text: ") + scene.onscreenText : (my ? "စာတန်းထိုး၊ မျက်နှာပြင်စာသားနှင့် watermark မထည့်ပါနှင့်။" : "No subtitles, on-screen text or watermarks."),
     my ? "ဇာတ်ကောင်အသစ်၊ ပစ္စည်းအသစ်၊ နေရာအသစ် သို့မဟုတ် dialog အသစ် မတီထွင်ပါနှင့်။" : "Do not invent character identities, actions, props, locations or dialogue.",
     [board.globalNegativePrompt, scene.negativePrompt].filter(Boolean).length ? "AVOID: " + [board.globalNegativePrompt, scene.negativePrompt].filter(Boolean).join("; ") : "",

@@ -3,10 +3,11 @@ import { useState } from "react";
 import type { Scene, Storyboard, VideoForm } from "../types";
 import { translatedBoard } from "../lib/draftTranslation";
 import { completePromptText, completePromptTextMyanmar, completePromptTextBilingual, promptPackageZip } from "../lib/promptPackage";
+import { adjacentScenes, sharesBackgroundReference } from "../lib/sceneContinuity";
 import { downloadText, fileSlug } from "../lib/export";
 
 type Props = { referencesLocked?: boolean; board: Storyboard; form: VideoForm; busy: boolean; onChange: (board: Storyboard) => void; onTranslate: () => void; onSave: () => void; onRetryReferences: () => void };
-const sceneFields: Array<[keyof Scene, string]> = [["title", "Scene ခေါင်းစဉ်"], ["objective", "ရည်ရွယ်ချက်"], ["visualDescription", "နေရာနှင့် မြင်ကွင်း"], ["action", "ဇာတ်ကောင် လှုပ်ရှားမှု"], ["shotSize", "ရိုက်ကွက် အရွယ်အစား"], ["cameraMovement", "Camera လှုပ်ရှားမှု"], ["lighting", "အလင်း"], ["mood", "ခံစားချက်"], ["flowPrompt", "မြန်မာ video prompt"], ["openingFrame", "အစပုံ"], ["finalFrame", "အဆုံးပုံ"], ["sfx", "အသံအကျိုးသက်ရောက်မှု"], ["backgroundMusic", "နောက်ခံတေးဂီတ"], ["audioNotes", "အသံညွှန်ကြားချက်"], ["voiceover", "ပြောစကား / Voiceover"], ["onscreenText", "Caption"], ["negativePrompt", "မပါစေလိုသည့်အရာများ"]];
+const sceneFields: Array<[keyof Scene, string]> = [["title", "Scene ခေါင်းစဉ်"], ["objective", "ရည်ရွယ်ချက်"], ["visualDescription", "နေရာနှင့် မြင်ကွင်း"], ["action", "ဇာတ်ကောင် လှုပ်ရှားမှု"], ["shotSize", "ရိုက်ကွက် အရွယ်အစား"], ["cameraMovement", "Camera လှုပ်ရှားမှု"], ["lighting", "အလင်း"], ["mood", "ခံစားချက်"], ["flowPrompt", "မြန်မာ video prompt"], ["openingFrame", "အစပုံ"], ["finalFrame", "အဆုံးပုံ"], ["transition", "နောက် Scene သို့ အကူးအပြောင်း (Transition)"], ["sfx", "အသံအကျိုးသက်ရောက်မှု"], ["backgroundMusic", "နောက်ခံတေးဂီတ"], ["audioNotes", "အသံညွှန်ကြားချက်"], ["voiceover", "ပြောစကား / Voiceover"], ["onscreenText", "Caption"], ["negativePrompt", "မပါစေလိုသည့်အရာများ"]];
 export default function BurmeseDraftEditor({ referencesLocked = false, board, form, busy, onChange, onTranslate, onSave, onRetryReferences }: Props) {
   const [message, setMessage] = useState("");
   const [workspace, setWorkspace] = useState<"scenes" | "assets" | "project" | "export">("scenes");
@@ -18,6 +19,32 @@ export default function BurmeseDraftEditor({ referencesLocked = false, board, fo
   const english = translatedBoard(board, form);
   const ready = fullPromptsReady(board, form);
   const updateScene = (id: string, patch: Partial<Scene>) => onChange({ ...board, scenes: board.scenes.map(scene => scene.id === id ? { ...scene, ...patch } : scene) });
+  const linkFromPreviousScene = (scene: Scene, previous: Scene) => {
+    const prevFinal = previous.finalFrame.trim();
+    if (!prevFinal) return;
+    onChange({
+      ...board,
+      scenes: board.scenes.map((item) => {
+        if (item.id === previous.id) return { ...item, handoff: "CONTINUATION" };
+        if (item.id === scene.id) return { ...item, openingFrame: prevFinal };
+        return item;
+      }),
+    });
+    setMessage("Scene " + previous.sceneNumber + " ၏ အဆုံးပုံကို Scene " + scene.sceneNumber + " အစပုံနှင့် ချိတ်ဆက်ပြီးပါပြီ။");
+  };
+  const linkToNextScene = (scene: Scene, next: Scene) => {
+    const currentFinal = scene.finalFrame.trim();
+    if (!currentFinal) return;
+    onChange({
+      ...board,
+      scenes: board.scenes.map((item) => {
+        if (item.id === scene.id) return { ...item, handoff: "CONTINUATION" };
+        if (item.id === next.id) return { ...item, openingFrame: currentFinal };
+        return item;
+      }),
+    });
+    setMessage("Scene " + scene.sceneNumber + " ၏ အဆုံးပုံကို Scene " + next.sceneNumber + " အစပုံနှင့် ချိတ်ဆက်ပြီးပါပြီ။");
+  };
   const copy = async () => { if (!english) return; try { await navigator.clipboard.writeText(completePromptText(english, form)); setMessage("English prompts copied."); } catch { setMessage("Copy မရပါ။ TXT download ကိုသုံးပါ။"); } };
   const downloadBilingual = () => {
     if (!english) return;
@@ -60,15 +87,35 @@ export default function BurmeseDraftEditor({ referencesLocked = false, board, fo
       <nav className="v2-scene-list" aria-label="Choose scene">
       {board.scenes.map(scene => <button type="button" key={scene.id} className={activeScene.id === scene.id ? "active" : ""} onClick={() => setSceneId(scene.id)}><small>SCENE {String(scene.sceneNumber).padStart(2,"0")}</small><strong>{scene.title}</strong><span>{scene.durationSeconds}s</span></button>)}
       </nav>
-      {[activeScene].map(scene => <article className="scene-card v2-scene-editor" key={scene.id}>
+      {[activeScene].map(scene => {
+        const { previous, next } = adjacentScenes(scene, board);
+        const sameLocationAsPrevious = Boolean(previous && sharesBackgroundReference(previous, scene, board));
+        return <article className="scene-card v2-scene-editor" key={scene.id}>
       <h3>Scene {scene.sceneNumber} · {scene.title}</h3>
       <button className="secondary-button" disabled={busy} onClick={() => updateScene(scene.id, { locked: !scene.locked })}>{scene.locked ? "Unlock scene" : "Lock scene"}</button>
+      {(previous || next) && <div className="scene-bridge-panel" aria-label="Scene-to-scene continuity bridge">
+        <strong>Scene ချိတ်ဆက်မှု (Continuity Bridge)</strong>
+        <div className="scene-bridge-grid">
+          {previous && <div className="scene-bridge-card">
+            <span className="scene-bridge-label">အရင် Scene {previous.sceneNumber} မှ အဝင် · {previous.handoff === "CONTINUATION" ? "ဆက်တိုက် (CONTINUATION)" : sameLocationAsPrevious ? "တစ်နေရာတည်း CUT" : "CUT"}</span>
+            <p>{previous.finalFrame.trim() || "အရင် scene ၏ အဆုံးပုံ မဖြည့်ရသေးပါ။"}</p>
+            {previous.transition.trim() && <small>Transition: {previous.transition}</small>}
+            <button type="button" className="secondary-button" disabled={busy || scene.locked || previous.locked || !previous.finalFrame.trim()} onClick={() => linkFromPreviousScene(scene, previous)}>အရင် Scene အဆုံးပုံဖြင့် အစပုံချိတ်မယ်</button>
+          </div>}
+          {next && <div className="scene-bridge-card">
+            <span className="scene-bridge-label">နောက် Scene {next.sceneNumber} သို့ အထွက် · {scene.handoff === "CONTINUATION" ? "ဆက်တိုက် (CONTINUATION)" : "CUT"}</span>
+            <p>{next.openingFrame.trim() || "နောက် scene ၏ အစပုံ မဖြည့်ရသေးပါ။"}</p>
+            {scene.transition.trim() && <small>Transition: {scene.transition}</small>}
+            <button type="button" className="secondary-button" disabled={busy || scene.locked || next.locked || !scene.finalFrame.trim()} onClick={() => linkToNextScene(scene, next)}>ဒီအဆုံးပုံဖြင့် နောက် Scene အစပုံချိတ်မယ်</button>
+          </div>}
+        </div>
+      </div>}
       <nav className="v2-tabs v2-detail-tabs" aria-label="Scene fields">
       {([["story","Story"],["visual","Visual & camera"],["sound","Sound"],["prompts","Full prompts"]] as const).map(([id,label]) =>
         <button type="button" key={id} className={detailTab === id ? "active" : ""} onClick={()=>setDetailTab(id)}>{label}</button>)}
       </nav>
       <fieldset className="scene-content scene-fieldset" disabled={busy || scene.locked}>
-        {sceneFields.filter(([key]) => detailTab === "story" ? ["title","objective","visualDescription","action","flowPrompt"].includes(key) :
+        {sceneFields.filter(([key]) => detailTab === "story" ? ["title","objective","visualDescription","action","flowPrompt","transition"].includes(key) :
           detailTab === "visual" ? ["shotSize","cameraMovement","lighting","mood","openingFrame","finalFrame","negativePrompt"].includes(key) :
           detailTab === "sound" ? ["sfx","backgroundMusic","audioNotes","voiceover","onscreenText"].includes(key) : false).map(([key, label]) => <label className="field" key={key}>{label}<textarea className="input" aria-label={key === "title" ? "Scene title" : undefined} rows={key === "flowPrompt" ? 8 : 3} value={String(scene[key] ?? "")} onChange={e => updateScene(scene.id, { [key]: e.target.value })} /></label>)}
         {detailTab === "prompts" && <><p>အောက်က prompt အပြည့်အစုံကိုသာ English ပြောင်းပြီး Flow အတွက်သုံးပါမယ်။ အပေါ်ကအသေးစိတ်ကို ပြောင်းလျှင် စစ်ပြီးပြီနှိပ်ပါ သို့မဟုတ် ပြန်စီပါ။</p>
@@ -86,7 +133,7 @@ export default function BurmeseDraftEditor({ referencesLocked = false, board, fo
         <label className="field">Background မြင်ကွင်း<select className="input" value={scene.backgroundAngle || "A"} onChange={e => updateScene(scene.id, { backgroundAngle: e.target.value as Scene["backgroundAngle"] })}>{['A', 'B', 'C', 'D'].map(a => <option key={a}>{a}</option>)}</select></label>
         <label className="field">နောက် Scene နှင့်ဆက်ရန်<select className="input" value={scene.handoff} onChange={e => updateScene(scene.id, { handoff: e.target.value as Scene["handoff"] })}><option value="CUT">Cut</option><option value="CONTINUATION">Continue from final frame</option></select></label>
       </fieldset>
-    </article>)}</div>}
+    </article>; })}</div>}
     {workspace === "export" && <div className="v2-export-workspace">
     <h2>၂။ စိတ်ကြိုက်ဖြစ်မှ English ပြောင်းပါ</h2>
     {!ready && <p role="alert">ပြင်ထားသော prompt အပြည့်အစုံကို ပြန်စစ်ပြီး အတည်ပြုပါ။ စာသားအလွတ် မဖြစ်ရပါ။</p>}

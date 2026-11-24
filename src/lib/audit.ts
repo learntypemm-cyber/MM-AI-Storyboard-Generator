@@ -1,9 +1,13 @@
 import type { Scene, Storyboard, VideoForm } from "../types";
+import { adjacentScenes } from "./sceneContinuity";
 
 export type AuditItem = { label: string; ok: boolean; detail: string };
 
 const backwardReference = /\b(as before|same as before|previous scene|previously|from the previous|continuing from|as established|like earlier|returns to|the same character|the same location|same person as earlier|same setup as before|continue from the last clip)\b/i;
-const textBleed = /\b(?:scene\s*\d+|shot\s*\d+|\d{2}:\d{2}|#(?:[0-9a-f]{3}|[0-9a-f]{6})\b|\d{3,4}\s*K)\b/i;
+// Structured beat ranges such as (00:00-00:04) are required production timing directions,
+// not visible on-screen text, so strip them before checking for stray timestamps or labels.
+const structuredBeatRange = /\(?\b\d{2}:\d{2}\s*[-–]\s*\d{2}:\d{2}\)?/g;
+const textBleed = /(?:\b(?:scene\s*\d+|shot\s*\d+|\d{2}:\d{2}|\d{3,4}\s*K)\b|(?<![A-Za-z0-9_])#(?:[0-9a-f]{3}|[0-9a-f]{6})\b)/i;
 const referenceCandidates = /@[A-Za-z][A-Za-z0-9_-]*/g;
 
 function hasOnlyCanonicalHandles(prompt: string): boolean {
@@ -13,6 +17,7 @@ function hasOnlyCanonicalHandles(prompt: string): boolean {
 
 export function auditScene(scene: Scene): AuditItem[] {
   const prompt = scene.flowPrompt || "";
+  const promptWithoutBeatRanges = prompt.replace(structuredBeatRange, "");
   const firstSemanticLine = prompt.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ?? "";
   return [
     {
@@ -32,8 +37,8 @@ export function auditScene(scene: Scene): AuditItem[] {
     },
     {
       label: "Text-bleed check",
-      ok: !textBleed.test(prompt),
-      detail: "Remove timestamps, color codes, and labels that might appear in-frame."
+      ok: !textBleed.test(promptWithoutBeatRanges),
+      detail: "Remove stray timestamps, color codes, and labels that might appear in-frame."
     },
     {
       label: "Reference handles",
@@ -77,10 +82,23 @@ export function auditSceneContinuity(scene: Scene, board: Storyboard): AuditItem
   const missingBackground = mentionedBackground.filter(ref => !linked.some(entry => entry.id === ref.id));
   const beforeAction = /before (?:the )?(?:fireworks|balloon|action|launch) (?:begin|start)/i.test(scene.openingFrame);
   const underway = /(?:fireworks (?:explode|burst)|balloon (?:ascends|rises))/i.test(scene.visualDescription);
+  const { previous, next } = adjacentScenes(scene, board);
+  const continuationMissingFrames = previous?.handoff === "CONTINUATION"
+    && (!previous.finalFrame.trim() || !scene.openingFrame.trim());
+  const trailingContinuation = !next && scene.handoff === "CONTINUATION";
+  const handoffOk = !continuationMissingFrames && !trailingContinuation;
+  const handoffDetail = trailingContinuation
+    ? "The final scene is marked CONTINUATION even though no next scene follows; switch it to CUT."
+    : continuationMissingFrames
+      ? "Scene " + previous!.sceneNumber + " hands off as CONTINUATION, so both its final frame and Scene " + scene.sceneNumber + "'s opening frame must be filled."
+      : previous?.handoff === "CONTINUATION"
+        ? "Scene " + scene.sceneNumber + " receives a continuous handoff from Scene " + previous.sceneNumber + "."
+        : "Scene handoff settings are consistent with neighboring scenes.";
   return [
     {label:"Character reference coverage",ok:missing.length===0,detail:missing.length ? "Missing character reference: "+missing.map(r=>r.title).join(", ") : "All named planned characters are linked."},
     {label:"Location reference coverage",ok:missingBackground.length===0,detail:missingBackground.length ? "Missing background reference: "+missingBackground.map(r=>r.title).join(", ") : hasBackground ? "A background is linked." : "No known planned background referenced."},
-    {label:"Opening-state consistency",ok:!(beforeAction&&underway),detail:beforeAction&&underway ? "Opening frame says before action but visual description depicts action underway." : "No known opening-state conflict detected."}
+    {label:"Opening-state consistency",ok:!(beforeAction&&underway),detail:beforeAction&&underway ? "Opening frame says before action but visual description depicts action underway." : "No known opening-state conflict detected."},
+    {label:"Scene-to-scene handoff",ok:handoffOk,detail:handoffDetail}
   ];
 }
 
