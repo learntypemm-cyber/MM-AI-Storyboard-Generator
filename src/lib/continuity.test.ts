@@ -102,5 +102,114 @@ describe("continuity audit", () => {
     expect(handoffCheck(second, chainedBoard)).toBe(true);
     expect(handoffCheck({ ...second, openingFrame: "" }, chainedBoard)).toBe(false);
     expect(handoffCheck({ ...third, handoff: "CONTINUATION" }, { ...chainedBoard, scenes: [first, second, { ...third, handoff: "CONTINUATION" }] })).toBe(false);
+
+    // Deeper audit checks: disjoint backgrounds, Day/Night lighting jump, disjoint characters on CONTINUATION
+    const disjointBgBoard: Storyboard = {
+      ...chainedBoard,
+      referencePlan: [
+        { id: "cafe", kind: "background", title: "Cafe", prompt: "Cozy cafe", sceneIds: ["s1"] },
+        { id: "park", kind: "background", title: "Park", prompt: "Sunny park", sceneIds: ["s2"] },
+      ],
+    };
+    expect(handoffCheck(second, disjointBgBoard)).toBe(false);
+
+    const nightJumpBoard: Storyboard = {
+      ...chainedBoard,
+      scenes: [first, { ...second, lighting: "Dark midnight neon light" }, third],
+    };
+    expect(handoffCheck(nightJumpBoard.scenes[1], nightJumpBoard)).toBe(false);
+
+    const disjointCharBoard: Storyboard = {
+      ...chainedBoard,
+      referencePlan: [
+        { id: "cafe", kind: "background", title: "Cafe", prompt: "Cozy cafe", sceneIds: ["s1", "s2"] },
+        { id: "may", kind: "character", title: "MAY", prompt: "May", sceneIds: ["s1"] },
+        { id: "leo", kind: "character", title: "LEO", prompt: "Leo", sceneIds: ["s2"] },
+      ],
+    };
+    expect(handoffCheck(second, disjointCharBoard)).toBe(false);
+  });
+
+  it("syncs 00:00 flowPrompt beat on linkAdjacentScenes and clears broken CONTINUATION on reorder/delete", async () => {
+    const { linkAdjacentScenes, syncOpeningBeatInFlowPrompt } = await import("./sceneContinuity");
+    const { reorderScene, deleteScene } = await import("./boardEditing");
+
+    const synced = syncOpeningBeatInFlowPrompt(
+      "NO TEXT IN THE IMAGE.\n(00:00-00:03) Old mismatched opening.\n(00:03-00:08) She walks forward.\nOpening frame: Old mismatched opening.",
+      "May stands at the door holding a red umbrella",
+    );
+    expect(synced).toContain("(00:00-00:03) May stands at the door holding a red umbrella");
+    expect(synced).toContain("(00:03-00:08) She walks forward.");
+    expect(synced).toContain("Opening frame: May stands at the door holding a red umbrella");
+
+    const s1 = { ...scene, id: "s1", sceneNumber: 1, finalFrame: "May lifts the ceramic cup", handoff: "CUT", fullVideoPrompt: "STALE S1 FULL VIDEO", fullImagePrompt: "STALE S1 FULL IMG", fullPromptSource: "old" } as Scene;
+    const s2 = { ...scene, id: "s2", sceneNumber: 2, openingFrame: "Old opening", finalFrame: "May sets the cup down", flowPrompt: "NO TEXT IN THE IMAGE.\n(00:00-00:04) Old opening.\n(00:04-00:08) May smiles.", handoff: "CONTINUATION", fullVideoPrompt: "STALE S2 FULL VIDEO", fullImagePrompt: "STALE S2 FULL IMG", fullPromptSource: "old" } as Scene;
+    const s3 = { ...scene, id: "s3", sceneNumber: 3, openingFrame: "May sets the cup down", finalFrame: "May waves", handoff: "CUT" } as Scene;
+    const b = {
+      ...board,
+      scenes: [s1, s2, s3],
+      referencePlan: [
+        { id: "dog", kind: "character", title: "BOBO", prompt: "White dog", sceneIds: ["s1", "s2", "s3"] },
+      ],
+      bRolls: [
+        { id: "br1", bRollNumber: 1, targetSceneNumber: 2, category: "insert", title: "Cup", purpose: "Detail", durationSeconds: 4, shotSize: "CU", cameraMovement: "Static", lighting: "Warm", mood: "Calm", openingFrame: "Cup", flowPrompt: "NO TEXT IN THE IMAGE.", imagePrompt: "", sfx: "", negativePrompt: "", referenceIds: [], referenceAssets: [] },
+        { id: "br2", bRollNumber: 2, targetSceneNumber: 3, category: "atmosphere", title: "Window", purpose: "Mood", durationSeconds: 4, shotSize: "Wide", cameraMovement: "Pan", lighting: "Warm", mood: "Calm", openingFrame: "Window", flowPrompt: "NO TEXT IN THE IMAGE.", imagePrompt: "", sfx: "", negativePrompt: "", referenceIds: [], referenceAssets: [] },
+      ],
+    } as Storyboard;
+
+    const linked = linkAdjacentScenes(b, "s1", "s2");
+    expect(linked.scenes[0].handoff).toBe("CONTINUATION");
+    expect(linked.scenes[1].openingFrame).toBe("May lifts the ceramic cup");
+    expect(linked.scenes[1].flowPrompt).toContain("(00:00-00:04) May lifts the ceramic cup");
+    expect(linked.scenes[0].fullVideoPrompt).toBeUndefined();
+    expect(linked.scenes[1].fullVideoPrompt).toBeUndefined();
+    expect(linked.scenes[1].fullImagePrompt).toBeUndefined();
+
+    // Reordering s2 down to last position must clear dangling CONTINUATION and remap B-roll targetSceneNumbers
+    const reordered = reorderScene(linked, "s2", 1);
+    expect(reordered.scenes.map(s => s.id)).toEqual(["s1", "s3", "s2"]);
+    expect(reordered.scenes[0].handoff).toBe("CUT");
+    expect(reordered.scenes[2].handoff).toBe("CUT");
+    expect(reordered.bRolls?.map(clip => clip.targetSceneNumber)).toEqual([3, 2]);
+
+    // Deleting s2 must clear CONTINUATION on s1, null out B-roll targeting s2, remap s3 -> 2, and clean referencePlan.sceneIds
+    const deleted = deleteScene(linked, "s2");
+    expect(deleted.scenes.map(s => s.id)).toEqual(["s1", "s3"]);
+    expect(deleted.scenes[0].handoff).toBe("CUT");
+    expect(deleted.bRolls?.map(clip => clip.targetSceneNumber)).toEqual([null, 2]);
+    expect(deleted.referencePlan?.[0].sceneIds).toEqual(["s1", "s3"]);
+
+    // Never allow deleting the last remaining scene
+    const singleLeft = deleteScene(deleted, "s3");
+    expect(singleLeft.scenes).toHaveLength(1);
+    const cannotDeleteLast = deleteScene(singleLeft, "s1");
+    expect(cannotDeleteLast.scenes).toHaveLength(1);
+  });
+
+  it("deduplicates repeated scene titles and rotates consecutive same-location CUT angles locked on A", async () => {
+    const { polishGeneratedStoryboardCoverage } = await import("./sceneContinuity");
+    const sameBgRef = { id: "bg-cafe", kind: "background" as const, title: "Coffee Shop", prompt: "Warm coffee shop", sceneIds: ["s1", "s2", "s3", "s4"] };
+    const repeatedBoard: Storyboard = {
+      ...board,
+      referencePlan: [sameBgRef],
+      scenes: [
+        { ...scene, id: "s1", sceneNumber: 1, title: "COFFEE SHOP EVENING", objective: "Establish May waiting by window", backgroundAngle: "A", handoff: "CUT", locked: false },
+        { ...scene, id: "s2", sceneNumber: 2, title: "COFFEE SHOP EVENING", objective: "Barista pours hot latte", backgroundAngle: "A", handoff: "CUT", locked: false },
+        { ...scene, id: "s3", sceneNumber: 3, title: "COFFEE SHOP EVENING", objective: "May reads phone message with shock", backgroundAngle: "A", handoff: "CONTINUATION", locked: false },
+        { ...scene, id: "s4", sceneNumber: 4, title: "COFFEE SHOP EVENING", objective: "May hurries to the counter", backgroundAngle: "A", handoff: "CUT", locked: true },
+      ],
+    };
+
+    const polished = polishGeneratedStoryboardCoverage(repeatedBoard);
+    const titles = polished.scenes.map((s) => s.title);
+    expect(titles.slice(0, 3)).not.toContain("COFFEE SHOP EVENING");
+    expect(new Set(titles.slice(0, 3)).size).toBe(3);
+    // Locked scene preserves original title & angle untouched
+    expect(titles[3]).toBe("COFFEE SHOP EVENING");
+    expect(polished.scenes[3].backgroundAngle).toBe("A");
+    // Same-location CUT scenes break A -> A -> A repetition while preserving s3's incoming CONTINUATION angle
+    expect(polished.scenes[0].backgroundAngle).toBe("A");
+    expect(polished.scenes[1].backgroundAngle).not.toBe("A");
+    expect(polished.scenes[2].backgroundAngle).not.toBe(polished.scenes[1].backgroundAngle);
   });
 });

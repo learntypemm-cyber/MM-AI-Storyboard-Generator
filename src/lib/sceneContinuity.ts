@@ -156,3 +156,158 @@ export function sceneNeighborSummary(scene: Scene, board: Storyboard): SceneNeig
     } : null,
   };
 }
+
+const TIMED_BEAT_MARKER = /\(?(\d{1,2}):([0-5]\d)\s*[-–]\s*(\d{1,2}):([0-5]\d)\)?/g;
+const SECTION_BOUNDARY = /\n\s*(?=(?:CAMERA|CHARACTER CONTINUITY|AUDIO|DIALOGUE|ENDING FRAME|LIGHTING|VISUAL DESIGN|LOCATION|NO SUBTITLES|Opening frame|Final frame):)/i;
+
+/**
+ * Keep the 00:00 opening beat (and any explicit Opening frame line) in flowPrompt
+ * aligned with an updated openingFrame when two adjacent scenes are linked.
+ */
+export function syncOpeningBeatInFlowPrompt(flowPrompt: string, openingFrame: string): string {
+  const target = openingFrame.trim();
+  if (!target || !flowPrompt.trim()) return flowPrompt;
+  let updated = flowPrompt;
+
+  // 1. Update an explicit "Opening frame: ..." line if present.
+  updated = updated.replace(/(Opening frame:\s*)([^\n]+)/i, `$1${target}`);
+
+  // 2. Update the first timed beat (00:00-...) description while preserving timestamps and later beats.
+  const matches = Array.from(updated.matchAll(TIMED_BEAT_MARKER));
+  if (matches.length >= 1) {
+    const first = matches[0];
+    const startSeconds = Number(first[1]) * 60 + Number(first[2]);
+    if (startSeconds === 0 && first.index !== undefined) {
+      const markerEnd = first.index + first[0].length;
+      const nextIndex = matches[1]?.index ?? updated.length;
+      const tailSlice = updated.slice(markerEnd, nextIndex);
+      const boundaryMatch = tailSlice.match(SECTION_BOUNDARY);
+      const replaceEnd = boundaryMatch?.index !== undefined ? markerEnd + boundaryMatch.index : nextIndex;
+      const trailingGap = replaceEnd < updated.length && updated[replaceEnd] === "\n" ? "\n" : " ";
+      const separator = updated.slice(markerEnd).startsWith("\n") ? "\n" : " ";
+      updated = updated.slice(0, markerEnd) + separator + target + trailingGap + updated.slice(replaceEnd).replace(/^[ \t]+/, "");
+    }
+  }
+  return updated;
+}
+
+/**
+ * Chain two adjacent scenes as a CONTINUATION: marks the preceding scene as CONTINUATION,
+ * copies its finalFrame into the following scene's openingFrame, and syncs the following
+ * scene's 00:00 beat inside flowPrompt. Respects locked scenes.
+ */
+export function linkAdjacentScenes(board: Storyboard, fromSceneId: string, toSceneId: string): Storyboard {
+  const fromIndex = board.scenes.findIndex((item) => item.id === fromSceneId);
+  const toIndex = board.scenes.findIndex((item) => item.id === toSceneId);
+  if (fromIndex < 0 || toIndex !== fromIndex + 1) return board;
+  const fromScene = board.scenes[fromIndex];
+  const toScene = board.scenes[toIndex];
+  if (fromScene.locked || toScene.locked) return board;
+  const prevFinal = fromScene.finalFrame.trim();
+  if (!prevFinal) return board;
+  return {
+    ...board,
+    scenes: board.scenes.map((item) => {
+      if (item.id === fromScene.id) {
+        return {
+          ...item,
+          handoff: "CONTINUATION",
+          fullImagePrompt: undefined,
+          fullVideoPrompt: undefined,
+          fullPromptSource: undefined,
+        };
+      }
+      if (item.id === toScene.id) {
+        return {
+          ...item,
+          openingFrame: prevFinal,
+          flowPrompt: syncOpeningBeatInFlowPrompt(item.flowPrompt, prevFinal),
+          fullImagePrompt: undefined,
+          fullVideoPrompt: undefined,
+          fullPromptSource: undefined,
+        };
+      }
+      return item;
+    }),
+  };
+}
+
+const ANGLE_ROTATION_ORDER: ReadonlyArray<"A" | "B" | "C" | "D"> = ["A", "B", "C", "D"];
+
+function conciseBeatTitleFromScene(scene: Scene): string {
+  const source = (scene.objective || scene.action || scene.visualDescription || "").trim();
+  if (!source) return `Scene ${scene.sceneNumber}`;
+  const firstClause = source.split(/[.!?\n;။]/)[0]?.trim() || source;
+  const words = firstClause.split(/\s+/).filter(Boolean);
+  if (words.length <= 6) return firstClause;
+  return words.slice(0, 6).join(" ").replace(/[,:;/-]+$/, "");
+}
+
+/**
+ * Prevents degenerate AI output where every scene in the same location stays
+ * locked on backgroundAngle "A" or copies the exact same slugline title
+ * (e.g. "COFFEE SHOP EVENING" across all 8 scenes). Respects locked scenes and
+ * CONTINUATION chains.
+ */
+export function polishGeneratedStoryboardCoverage(board: Storyboard): Storyboard {
+  if (board.scenes.length < 2) return board;
+
+  const titleCounts = new Map<string, number>();
+  for (const scene of board.scenes) {
+    const key = scene.title.trim().toLowerCase();
+    if (!key) continue;
+    titleCounts.set(key, (titleCounts.get(key) ?? 0) + 1);
+  }
+
+  let changed = false;
+  const usedTitles = new Set<string>();
+  const polishedScenes: Scene[] = [];
+
+  for (let index = 0; index < board.scenes.length; index++) {
+    let current = board.scenes[index];
+    const previous = index > 0 ? polishedScenes[index - 1] : undefined;
+
+    if (!current.locked) {
+      let nextTitle = current.title;
+      const normalizedTitle = current.title.trim().toLowerCase();
+      if ((titleCounts.get(normalizedTitle) ?? 0) > 1 || usedTitles.has(normalizedTitle)) {
+        const beatTitle = conciseBeatTitleFromScene(current);
+        nextTitle = beatTitle && !usedTitles.has(beatTitle.toLowerCase())
+          ? beatTitle
+          : `${current.title.trim() || "Scene"} (${current.sceneNumber})`;
+      }
+      if (nextTitle.trim()) usedTitles.add(nextTitle.trim().toLowerCase());
+
+      let nextAngle = current.backgroundAngle || "A";
+      if (
+        previous
+        && previous.handoff !== "CONTINUATION"
+        && sharesBackgroundReference(previous, current, board)
+      ) {
+        const prevAngle = previous.backgroundAngle || "A";
+        if (nextAngle === prevAngle) {
+          const prevPos = ANGLE_ROTATION_ORDER.indexOf(prevAngle);
+          nextAngle = ANGLE_ROTATION_ORDER[(prevPos + 1) % ANGLE_ROTATION_ORDER.length];
+        }
+      }
+
+      if (nextTitle !== current.title || nextAngle !== (current.backgroundAngle || "A")) {
+        changed = true;
+        current = {
+          ...current,
+          title: nextTitle,
+          backgroundAngle: nextAngle,
+          ...(nextAngle !== (current.backgroundAngle || "A")
+            ? { fullImagePrompt: undefined, fullVideoPrompt: undefined, fullPromptSource: undefined }
+            : {}),
+        };
+      }
+    } else if (current.title.trim()) {
+      usedTitles.add(current.title.trim().toLowerCase());
+    }
+
+    polishedScenes.push(current);
+  }
+
+  return changed ? { ...board, scenes: polishedScenes } : board;
+}

@@ -133,6 +133,7 @@ export default function ComfyUIStudio({ scenes, storyboard, onBusyChange }: { sc
   const [mergeProgress, setMergeProgress] = useState(0);
   const [mergedUrl, setMergedUrl] = useState("");
   const controllerRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
 
   const nodes = useMemo(() => workflowNodes(workflow), [workflow]);
   const currentScene = scenes.find((scene) => scene.id === selectedSceneId) ?? scenes[0];
@@ -154,9 +155,17 @@ export default function ComfyUIStudio({ scenes, storyboard, onBusyChange }: { sc
     }
   }, [endpoint, workflowName, workflow, promptNodeId, promptInputName, negativeNodeId, negativeInputName]);
 
-  useEffect(() => () => {
-    controllerRef.current?.abort();
-    if (mergedUrl) URL.revokeObjectURL(mergedUrl);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      controllerRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!mergedUrl) return;
+    return () => URL.revokeObjectURL(mergedUrl);
   }, [mergedUrl]);
 
   const uploadWorkflow = async (file: File | undefined) => {
@@ -183,7 +192,7 @@ export default function ComfyUIStudio({ scenes, storyboard, onBusyChange }: { sc
       setNegativeNodeId("");
       setConnection("unknown");
       setJobs({});
-      setMergedUrl((old) => { if (old) URL.revokeObjectURL(old); return ""; });
+      setMergedUrl("");
       setMessage("Workflow loaded. Confirm the positive prompt node and input field before running a generation.");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not read this workflow.");
@@ -268,7 +277,7 @@ export default function ComfyUIStudio({ scenes, storyboard, onBusyChange }: { sc
   const renderOne = async (scene: Scene) => {
     if (busy || scene.locked) return;
     setBusy(true); setError(""); setMessage(""); setBatchProgress(null);
-    setMergedUrl((old) => { if (old) URL.revokeObjectURL(old); return ""; });
+    setMergedUrl("");
     const controller = new AbortController();
     controllerRef.current = controller;
     try {
@@ -287,7 +296,7 @@ export default function ComfyUIStudio({ scenes, storyboard, onBusyChange }: { sc
   const renderAll = async (requested = scenes) => {
     const queue = requested.filter((scene) => !scene.locked);
     if (busy || !queue.length) return;
-    setBusy(true); setError(""); setMessage(""); setMergedUrl((old) => { if (old) URL.revokeObjectURL(old); return ""; });
+    setBusy(true); setError(""); setMessage(""); setMergedUrl("");
     const controller = new AbortController();
     controllerRef.current = controller;
     setBatchProgress({ completed: 0, total: queue.length });
@@ -344,7 +353,11 @@ export default function ComfyUIStudio({ scenes, storyboard, onBusyChange }: { sc
       const data = await ffmpeg.readFile("merged.mp4");
       const bytes = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data);
       const url = URL.createObjectURL(new Blob([bytes], { type: "video/mp4" }));
-      setMergedUrl((old) => { if (old) URL.revokeObjectURL(old); return url; });
+      if (!mountedRef.current) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      setMergedUrl(url);
       setMessage("Merged video is ready to preview and download.");
     } catch (caught) {
       setError(toErrorMessage(caught));

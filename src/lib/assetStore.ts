@@ -35,6 +35,20 @@ export async function writeAssets(assets: ImageAsset[], removeId?: string): Prom
 }
 export const putAsset = (asset: ImageAsset) => writeAssets([asset]);
 export const removeAsset = (id: string) => writeAssets([], id);
+export async function removeAssets(ids: string[]): Promise<void> {
+  if (!ids.length) return;
+  const db = await openDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("assets", "readwrite");
+      const store = tx.objectStore("assets");
+      for (const id of ids) store.delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = tx.onabort = () => reject(tx.error || new Error("Asset cleanup failed."));
+    });
+    window.dispatchEvent(new Event("assets-changed"));
+  } finally { db.close(); }
+}
 export const assetAsReference = (asset: ImageAsset): ReferenceImage => ({
   name: asset.title, mimeType: asset.mimeType, data: asset.data, previewUrl: `data:${asset.mimeType};base64,${asset.data}`,
 });

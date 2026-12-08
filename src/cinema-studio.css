@@ -1,206 +1,5222 @@
-/* MM Storyboard — Interactive Studio V3
-   Original cinematic UI system. Previous sidebar/stepper/dark-mode override CSS is retired. */
-:root{color-scheme:dark;font-family:Inter,"DM Sans","Myanmar Text",system-ui,sans-serif;--ink:#f2f4fc;--muted:#a2afc3;--line:#354154;--blue:#959fff;--blue-dark:#737ef2;--blue-light:#303b63;--panel:#192332;--green:#72d8b0;--shadow:0 16px 50px rgba(0,0,0,.12)}
-html{background:#0b111b}
-body{margin:0;background:#0b111b!important;color:#e9eef8}
-button,select,input,textarea{font:inherit}
-button:focus-visible,summary:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid #a8b1ff;outline-offset:2px}
-.cinema-app{min-height:100vh;background:radial-gradient(ellipse at 25% -15%,#1a2944 0%,#0b111b 42%);color:#eef2ff;--panel:#192332;--ink:#eff3ff;--muted:#a2b0c4;--line:#354257;--blue:#919bff;--blue-dark:#727ee9;--blue-light:#2b3557}
-.cinema-header{height:76px;position:sticky;top:0;z-index:50;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:0 max(22px,calc((100vw - 1550px)/2));background:rgba(13,19,29,.94);backdrop-filter:blur(16px);border-bottom:1px solid #2b3549}
-.cinema-header-start,.cinema-header-end,.cinema-brand{display:flex;align-items:center;gap:15px;min-width:0}
-.cinema-brand{gap:12px;flex-shrink:0}
-.cinema-brand-icon{width:42px;height:42px;display:grid;place-items:center;background:linear-gradient(145deg,#7784ed,#384a88);border-radius:12px;color:#fff;box-shadow:0 8px 25px #3d4da94d}
-.cinema-brand strong{display:block;font-size:14px;letter-spacing:.075em;white-space:nowrap;font-weight:800}
-.cinema-brand small{display:block;color:#9cacc8;font-size:9px;letter-spacing:.14em;margin-top:3px}
-.cinema-header-divider{width:1px;height:34px;background:#344054}
-.cinema-current-project{display:flex;flex-direction:column;gap:4px;max-width:270px;min-width:0}
-.cinema-current-project>span{color:#7586a3;font-size:9px;letter-spacing:.13em;font-weight:800}
-.cinema-current-project strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#e0e7f4;font-size:12px;font-weight:650}
-.cinema-header-end{margin-left:auto;gap:9px}
-.cinema-header button{cursor:pointer}
-.cinema-ai{display:flex;align-items:center;gap:8px;background:transparent;color:#c2cbdf;border:1px solid #35435a;padding:9px 12px;border-radius:9px;font-size:11px;white-space:nowrap}
-.cinema-ai-dot{width:7px;height:7px;display:inline-block;border-radius:50%;background:#f0b96d;box-shadow:0 0 0 3px #f0b96d1a}
-.cinema-ai.online .cinema-ai-dot{background:#72d8b0;box-shadow:0 0 0 3px #72d8b01f}
-.cinema-icon-action{display:flex;align-items:center;justify-content:center;background:#1a2637;border:1px solid #39455a;border-radius:9px;color:#b8c9e0;min-width:38px;height:38px;list-style:none;cursor:pointer}
-.cinema-save{display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;background:#818dff;color:#fff;border:1px solid #959fff;padding:10px 15px;border-radius:9px;font-weight:750;font-size:11px}
-.cinema-save:hover:not(:disabled){background:#6e79e9}
-.cinema-mobile-toggle{display:none;border:1px solid #364357;background:#1b2637;color:#fff;border-radius:8px;padding:8px}
-.cinema-more{position:relative}
-.cinema-more .topbar-more-menu{top:calc(100% + 8px);right:0;z-index:100;background:#202b3d;border:1px solid #46536b;box-shadow:0 20px 60px #0008}
-.cinema-more .topbar-more-menu>button,.cinema-more .topbar-more-menu>label{color:#e5edff}
-.cinema-main{max-width:1600px;margin:0 auto;min-width:0}
-.cinema-content{padding:28px 36px 48px}
-.cinema-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;padding:18px 4px 26px}
-.cinema-heading-copy{max-width:820px;min-width:0}
-.cinema-overline{display:flex;align-items:center;gap:8px;font-size:10px;font-weight:800;color:#9facff;letter-spacing:.15em}
-.cinema-overline-line{display:inline-block;width:35px;height:1px;background:#6774c4;margin-left:5px}
-.cinema-heading h1{font-size:clamp(27px,3.2vw,46px);font-weight:800;letter-spacing:-.046em;line-height:1.17;margin:12px 0 8px;color:#f5f6fd;max-width:100%}
-.cinema-heading p{color:#97aac3;font-size:13px;line-height:1.7;margin:0}
-.cinema-heading-stats{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0}
-.cinema-heading-stats>span{display:flex;align-items:center;gap:8px;background:#1a2535;border:1px solid #334055;color:#c4d0e1;padding:10px 11px;border-radius:8px;font-size:11px}
-.cinema-heading-stats svg{color:#aab4ff}
-.cinema-navigation{display:flex;align-items:stretch;justify-content:space-between;gap:12px;background:#161f2e;border:1px solid #303d51;border-radius:14px;padding:7px;margin-bottom:20px;box-shadow:0 16px 35px #0000001c}
-.cinema-nav-tabs,.cinema-nav-actions{display:flex;align-items:stretch;gap:5px;min-width:0}
-.cinema-nav-tabs{flex:1;overflow-x:auto}
-.cinema-nav-tab{position:relative;display:flex;align-items:center;justify-content:center;gap:9px;min-height:46px;border:1px solid transparent;background:transparent;color:#aab8cd;padding:10px 13px;border-radius:9px;white-space:nowrap;font-size:12px;font-weight:700;flex-shrink:0}
-.cinema-nav-tab:hover:not(:disabled){background:#242f43;color:#eef2fc}
-.cinema-nav-tab.active{color:#f4f4ff;background:#353f68;border-color:#6371ab}
-.cinema-nav-tab:disabled{opacity:.36}
-.cinema-nav-number{font-size:10px;color:#8798b2;font-weight:800}
-.cinema-nav-tab.active .cinema-nav-number{color:#c5ccff}
-.cinema-tab-active-dot{position:absolute;bottom:3px;left:calc(50% - 12px);width:24px;height:2px;border-radius:2px;background:#b4bafd}
-.cinema-nav-actions{padding-left:12px;border-left:1px solid #334155;flex-shrink:0}
-.cinema-nav-actions button{display:flex;align-items:center;justify-content:center;gap:7px;background:#202d40;border:1px solid #37465d;color:#cbd6e8;padding:8px 11px;border-radius:9px;font-size:11px;font-weight:700;white-space:nowrap}
-.cinema-nav-actions button:last-child{color:#fff;border-color:#7d86e6;background:#46518b}
-.cinema-nav-actions button:hover:not(:disabled){background:#32425d}
-.cinema-workspace{min-width:0;max-width:100%}
-.cinema-workspace > .panel,.cinema-workspace > .storyboard-section,.cinema-workspace > .results-section{margin-top:0;margin-bottom:15px}
-.cinema-app .panel,.cinema-app .storyboard-section,.cinema-app .results-section{border:1px solid #354257!important;background:#182231!important;border-radius:15px!important;box-shadow:none!important;color:#e9efff}
-.cinema-app .section-heading{border-bottom:1px solid #334054!important;padding:19px 22px;background:transparent}
-.cinema-app .section-heading h2,.cinema-app h2,.cinema-app h3,.cinema-app h4{color:#edf1fc}
-.cinema-app .section-heading h2{font-size:18px;letter-spacing:-.02em}
-.cinema-app .section-heading p,.cinema-app .field-hint,.cinema-app .page-description{color:#99abc5}
-.cinema-app .section-icon{border-radius:11px;background:#2b395a!important;color:#a9b3ff!important}
-.cinema-app .form-content{padding:20px 22px}
-.cinema-app .field,.cinema-app label{color:#cdd6e5}
-.cinema-app .field-label{color:#c9d5e8!important}
-.cinema-app .input,.cinema-app input.input,.cinema-app select.input,.cinema-app textarea.input{background:#111a28!important;border:1px solid #3a4760!important;color:#eff4ff!important;border-radius:9px;padding:11px 12px;box-shadow:none}
-.cinema-app .input::placeholder,.cinema-app textarea::placeholder{color:#71839d}
-.cinema-app .input:focus{border-color:#919cff!important;box-shadow:0 0 0 3px #8c9bff1b}
-.cinema-app textarea{resize:vertical;max-width:100%}
-.cinema-app .primary-button,.cinema-app .new-project-button{background:#7d87f6!important;border:1px solid #858ef7!important;color:#fff!important;box-shadow:none!important;border-radius:9px;font-weight:750}
-.cinema-app .primary-button:hover:not(:disabled){background:#6976e3!important}
-.cinema-app .secondary-button,.cinema-app .quiet-button,.cinema-app .settings-button,.cinema-app .upload-button{background:#263247!important;color:#dce5fb!important;border:1px solid #45536b!important;border-radius:9px}
-.cinema-app .secondary-button:hover:not(:disabled),.cinema-app .quiet-button:hover:not(:disabled){background:#34435e!important}
-.cinema-app button:disabled{opacity:.43}
-.cinema-app .workflow-toolbar{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
-.cinema-app .panel-kicker,.cinema-app .subsection-label,.cinema-app .hook-label,.cinema-app .overview-eyebrow{color:#aab6ff}
-.cinema-app .brief-panel .form-content{display:block}
-.cinema-app .brief-panel .form-grid{margin-top:16px}
-.cinema-app .style-grid{display:flex;overflow-x:auto;gap:10px;padding:9px 0}
-.cinema-app .style-option{min-width:122px;max-width:150px;background:#202c3f;border:1px solid #35445b;border-radius:11px;color:#c6d1e5}
-.cinema-app .style-option.chosen{background:#313d63;border-color:#929bfb;color:#fff}
-.cinema-app .style-art{background:radial-gradient(circle at 40% 40%,#465377,#263147)!important;color:#b9c5ff}
-.cinema-app .brief-footer{border-color:#344158;background:#1b2738}
-.cinema-app .existing-screenplay-panel{background:#192333!important}
-.cinema-app .existing-screenplay-summary{cursor:pointer}
-.cinema-app .concept-grid{background:transparent;gap:15px}
-.cinema-app .concept-card{background:#1d293a;border:1px solid #3b4a61;border-radius:13px;overflow:hidden;color:#e4ebf9;box-shadow:none}
-.cinema-app .concept-card.selected{border-color:#919cff}
-.cinema-app .concept-visual{background:linear-gradient(140deg,#353f74,#1d2a46)!important}
-.cinema-app .concept-title-row h3,.cinema-app .concept-card h3{color:#f0f2ff}
-.cinema-app .concept-summary,.cinema-app .concept-direction p,.cinema-app .concept-hook{color:#bdc9dc}
-.cinema-app .concept-direction,.cinema-app .story-arc,.cinema-app .arc-beat{background:#233149;border-color:#3d4d65}
-.cinema-app .storyboard-overview{background:#202c3f;border:1px solid #3c4b62;border-radius:12px;margin:12px 18px}
-.cinema-app .overview-main h3{color:#eaf0ff}
-.cinema-app .visual-bible,.cinema-app .production-notes,.cinema-app .audit-panel,.cinema-app .contact-sheet-action,.cinema-app .compatibility-note{background:#202b3d;color:#c5d0e3;border-color:#3a4a60}
-.cinema-app .audit-item{border-color:#35445b;background:#1b283a}
-.cinema-app .audit-item strong,.cinema-app .production-notes strong{color:#e8edff}
-.cinema-app .storyboard-section > h2,.cinema-app .storyboard-section > p{margin-left:20px;margin-right:20px}
-.cinema-story-bible{margin:13px 20px;border:1px solid #394763;border-radius:12px;background:#1b2636}
-.cinema-story-bible > summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;padding:13px 15px;font-size:12px;font-weight:750;color:#b8c5e5}
-.cinema-story-bible > summary svg:last-child{margin-left:auto}
-.cinema-story-bible > summary::-webkit-details-marker{display:none}
-.cinema-story-bible[open] > summary{border-bottom:1px solid #3b4960}
-.cinema-app .workspace-advanced,.cinema-app .scene-extra,.cinema-app .scene-editor-details{border:1px solid #35445a;background:#1d293a;color:#c2d1e9;border-radius:9px}
-.cinema-app details > summary{cursor:pointer}
-.cinema-app .workspace-advanced>summary,.cinema-app .scene-editor-details>summary,.cinema-app .scene-extra>summary{color:#c1cfff;background:#222e45;border-color:#3d4a63;padding:13px 15px;font-weight:750}
-.cinema-app .scene-fieldset{border-color:#3c4a62;min-width:0}
-.cinema-app .scene-card{background:#182231!important;border:1px solid #394860!important;border-radius:14px;overflow:hidden;color:#e5edfa}
-.cinema-app .scene-card-head{background:#1d293a;border-color:#38465c;gap:10px}
-.cinema-app .scene-title-input{color:#f0f4ff!important}
-.cinema-app .scene-number{background:#35466b;color:#bec7ff;border-radius:8px}
-.cinema-app .scene-tags span,.cinema-app .quality-tag{color:#b8c7db}
-.cinema-app .scene-controls{background:#1a2636;border-color:#37465b;display:flex;flex-wrap:wrap;gap:8px;padding:11px}
-.cinema-app .scene-controls .input{width:auto;max-width:180px}
-.cinema-app .scene-detail,.cinema-app .scene-visual-details,.cinema-app .scene-audit-line,.cinema-app .scene-reference-picker{background:#1d2a3d;border-color:#37465d;color:#c6d2e6}
-.cinema-app .scene-content{color:#dbe6f6}
-.cinema-app .scene-detail span,.cinema-app .scene-visual-details span{color:#9cacdb}
-.cinema-app .scene-detail p,.cinema-app .scene-audit-line small{color:#c2cddd}
-.cinema-app .scene-editor-details{margin:10px 12px}
-.cinema-app .scene-editor-details > summary{font-size:12px}
-.cinema-app .studio-sequence-header{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:23px 21px 10px}
-.cinema-app .studio-sequence-kicker{display:block;color:#a3aeff;font-size:10px;letter-spacing:.14em;font-weight:800}
-.cinema-app .studio-sequence-header h3{font-size:22px;letter-spacing:-.04em;margin:7px 0 4px}
-.cinema-app .studio-sequence-header p{color:#9dafc6;font-size:12px;margin:0}
-.cinema-app .studio-sequence-strip{display:flex;align-items:stretch;gap:10px;overflow-x:auto;padding:10px 20px 21px;scroll-snap-type:x proximity}
-.cinema-app .studio-sequence-item{display:flex;flex-direction:column;gap:8px;flex:0 0 142px;min-width:0;border:1px solid #3a4a61;border-radius:11px;padding:7px;background:#1b293a;color:#aebfd5;text-align:left;scroll-snap-align:start}
-.cinema-app .studio-sequence-item:hover,.cinema-app .studio-sequence-item.selected{border-color:#a0a8ff;background:#343f64}
-.cinema-app .studio-sequence-thumb{width:100%;height:77px;display:grid;place-items:center;background:linear-gradient(145deg,#2f405d,#151e2d);border-radius:7px;overflow:hidden;color:#9fabff}
-.cinema-app .studio-sequence-thumb img{width:100%;height:100%;object-fit:cover;display:block}
-.cinema-app .studio-sequence-item-label{font-size:10px;color:#d0d7ec;font-weight:800}
-.cinema-app .studio-storyboard-workspace{display:grid;grid-template-columns:minmax(0,1fr) 330px;align-items:start;gap:16px;padding:0 20px}
-.cinema-app .scene-list{min-width:0}
-.cinema-app .studio-storyboard-workspace .scene-card{margin:0}
-.cinema-app .studio-scene-cover{position:relative;height:clamp(280px,37vw,520px);background:#0b1422;display:flex;align-items:center;justify-content:center;overflow:hidden;border-bottom:1px solid #364357}
-.cinema-app .studio-scene-cover > img{width:100%;height:100%;object-fit:contain}
-.cinema-app .studio-scene-placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:20px;height:100%;width:100%;background:radial-gradient(ellipse at 50% 30%,#2b3d61,#121c2d 70%);color:#93a6c3}
-.cinema-app .studio-scene-placeholder strong{font-size:15px;color:#e5eafb}
-.cinema-app .studio-scene-placeholder span{font-size:12px;color:#9eafc8}
-.cinema-app .studio-scene-cover-count{position:absolute;left:15px;top:15px;background:#0c1522dd;border:1px solid #6a7895;border-radius:8px;color:#f1f4ff;padding:8px 12px;font-size:11px;letter-spacing:.11em;font-weight:850}
-.cinema-app .studio-inspector{position:sticky;top:95px;min-width:0;background:#1b2637;border:1px solid #3a4960;border-radius:13px;padding:16px;display:flex;flex-direction:column;gap:13px;box-shadow:none}
-.cinema-app .studio-inspector-heading{display:flex;align-items:center;justify-content:space-between;color:#9eabff;font-size:10px;font-weight:850;letter-spacing:.16em}
-.cinema-app .studio-inspector-dot{width:7px;height:7px;background:#8c99ff;border-radius:50%}
-.cinema-app .studio-inspector-title span{font-size:11px;color:#a0acd1;font-weight:800}
-.cinema-app .studio-inspector-title h3{font-size:18px;line-height:1.45;letter-spacing:-.025em;margin:7px 0 3px}
-.cinema-app .studio-inspector-statgrid{display:flex;gap:7px;flex-wrap:wrap;color:#d4dfef;font-size:11px}
-.cinema-app .studio-inspector-statgrid span{display:flex;align-items:center;gap:6px;padding:8px 10px;background:#263449;border-radius:8px}
-.cinema-inspector-tabs{display:flex;gap:5px;overflow-x:auto;border-bottom:1px solid #3a4a60;padding-bottom:10px}
-.cinema-inspector-tabs button{flex:0 0 auto;font-size:10px;font-weight:750;padding:9px 10px;color:#aabbd2;background:transparent;border:1px solid transparent;border-radius:7px}
-.cinema-inspector-tabs button.active{background:#36436c;border-color:#7885d1;color:#f0f3ff}
-.cinema-inspector-body{display:flex;flex-direction:column;gap:9px;min-height:165px}
-.cinema-app .studio-inspector-section{padding:11px 12px;background:#222f43;border:1px solid #34475f;border-radius:8px}
-.cinema-app .studio-inspector-section strong{display:block;color:#9facd1;font-size:10px;letter-spacing:.09em}
-.cinema-app .studio-inspector-section p{color:#d0dced;font-size:11px;line-height:1.65;margin:6px 0 0}
-.cinema-inspector-editor .field{display:flex;flex-direction:column;gap:6px;margin:0;font-size:11px}
-.cinema-inspector-editor .input{font-size:12px}
-.cinema-scene-pagination{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#1b2a40;border:1px solid #394963;border-radius:9px;padding:7px}
-.cinema-scene-pagination button{display:flex;align-items:center;gap:5px;border:0;border-radius:7px;background:#313e60;color:#dce6fd;padding:8px;font-size:10px}
-.cinema-scene-pagination span{font-size:10px;font-weight:750;color:#abb7d0}
-.cinema-app .studio-next-step{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:20px;padding:20px;border:1px solid #4e5d8b;border-radius:12px;background:linear-gradient(110deg,#253459,#1a273c)}
-.cinema-app .studio-next-step strong{display:block;font-size:15px;margin-top:7px;color:#f3f5ff}
-.cinema-app .studio-next-step p{color:#aab8d2;font-size:12px;line-height:1.6;margin:5px 0 0}
-.cinema-app .studio-next-step button{flex-shrink:0}
-.cinema-app .end-actions,.cinema-app .storyboard-actions{display:flex;flex-wrap:wrap;gap:8px}
-.cinema-app .page-footer{background:transparent;border-color:#29374b;color:#71839d;margin-top:24px}
-.cinema-app .modal-backdrop{background:#050b14c9;backdrop-filter:blur(4px)}
-.cinema-app .modal-card{background:#1b2636;border:1px solid #4d5a74;color:#e5edfd;box-shadow:0 32px 100px #000a}
-.cinema-app .modal-card h2{color:#fff}
-.cinema-app .modal-description,.cinema-app .privacy-note{color:#b9c8db}
-.cinema-app .library-project,.cinema-app .gemini-model-check-item{background:#202d40;border:1px solid #3d4b62;color:#d9e3f3}
-.cinema-app .shot-card,.cinema-app .shot-section,.cinema-app .shot-scene,.cinema-app .shot-editor{background:#1b2738;border-color:#3b4a61;color:#edf1fc}
-.cinema-app .shot-card > summary{color:#d6dfec}
-.cinema-app .shot-card-title,.cinema-app .shot-scene-title{color:#f1f4fc}
-.cinema-app .shot-fields,.cinema-app .shot-options,.cinema-app .shot-actions{background:#1b2637;color:#dbe5f6}
-.cinema-app .script-studio-tabs,.cinema-app .v2-tabs{display:flex;gap:6px;overflow-x:auto;position:sticky;top:76px;z-index:8;background:#151f2d;border-bottom:1px solid #3a4961;padding:12px 15px}
-.cinema-app .script-studio-tabs button,.cinema-app .v2-tabs button{flex:0 0 auto;background:#223146;color:#b7c4d9;border:1px solid #3c4d65;border-radius:8px;padding:10px 13px;font-size:12px;font-weight:750}
-.cinema-app .script-studio-tabs button.active,.cinema-app .v2-tabs button.active{background:#3b4774;border-color:#929ef5;color:#fff}
-.cinema-app .script-studio-tabs button:disabled{opacity:.38}
-.cinema-app .script-stage,.cinema-app .v2-export-workspace{padding:18px}
-.cinema-app .script-stage .scene-fieldset{padding:16px}
-.cinema-app .script-stage textarea[rows="22"]{min-height:280px;max-height:55vh;overflow:auto;resize:vertical}
-.cinema-app .script-reference-workspace,.cinema-app .script-review-workspace,.cinema-app .v2-focused-scene,.cinema-app .v2-assets-workspace{display:grid;grid-template-columns:220px minmax(0,1fr);gap:14px;padding:16px;align-items:start}
-.cinema-app .v2-assets-workspace > h3,.cinema-app .v2-assets-workspace > p{grid-column:1/-1;margin:0}
-.cinema-app .v2-assets-list,.cinema-app .v2-scene-list,.cinema-app .script-reference-list,.cinema-app .script-inventory-scene-list{display:flex;flex-direction:column;gap:7px;max-height:70vh;overflow:auto;min-width:0}
-.cinema-app .v2-assets-list button,.cinema-app .v2-scene-list button,.cinema-app .script-reference-list button,.cinema-app .script-inventory-scene-list button{display:flex;flex-direction:column;gap:5px;text-align:left;padding:11px 12px;border-radius:9px;border:1px solid #3a4b63;background:#223046;color:#d8e0f0;font-size:12px;overflow-wrap:anywhere}
-.cinema-app .v2-assets-list button.active,.cinema-app .v2-scene-list button.active,.cinema-app .script-reference-list button.active,.cinema-app .script-inventory-scene-list button.active{border-color:#929fff;background:#354269}
-.cinema-app .v2-assets-list small,.cinema-app .v2-scene-list small,.cinema-app .script-reference-list small{color:#9baac5;font-size:10px}
-.cinema-app .v2-asset-editor,.cinema-app .v2-scene-editor,.cinema-app .script-reference-workspace > .scene-card{min-width:0;margin:0!important}
-.cinema-app .v2-asset-editor{grid-column:2}
-.cinema-app .script-review-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;background:#202d40;border:1px solid #3a4b62;border-radius:10px;padding:14px}
-.cinema-app .script-review-actions p{width:100%}
-.cinema-app .v2-detail-tabs{position:static;top:auto}
-.cinema-app .v2-scene-editor h3{padding:15px;margin:0}
-.cinema-app .v2-scene-editor .scene-fieldset{padding:14px}
-.cinema-app .scene-bridge-panel{margin:10px 14px;padding:12px 14px;border:1px solid #3c4b66;border-radius:11px;background:#1d2a3d;display:flex;flex-direction:column;gap:10px}
-.cinema-app .scene-bridge-panel>strong{font-size:11px;letter-spacing:.04em;color:#aeb9ff}
-.cinema-app .scene-bridge-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
-.cinema-app .scene-bridge-card{padding:10px 12px;border:1px solid #36455e;border-radius:9px;background:#152030;display:flex;flex-direction:column;gap:7px}
-.cinema-app .scene-bridge-label{font-size:10px;font-weight:800;color:#93a7d0}
-.cinema-app .scene-bridge-card p{margin:0;font-size:12px;line-height:1.55;color:#e0e8f7}
-.cinema-app .scene-bridge-card small{font-size:11px;color:#99acc9}
-.cinema-app .scene-bridge-card button{align-self:flex-start;margin-top:2px;font-size:11px;padding:7px 10px}
-.cinema-app .alert{border-radius:10px}
-@media(max-width:1260px){.cinema-content{padding:22px 24px}.cinema-nav-actions button{font-size:0;padding:11px}.cinema-nav-actions button svg{width:17px;height:17px}.cinema-app .studio-storyboard-workspace{grid-template-columns:minmax(0,1fr) 300px}.cinema-brand small{letter-spacing:.04em}}
-@media(max-width:1050px){.cinema-heading{display:block}.cinema-heading-stats{justify-content:flex-start;margin-top:16px}.cinema-nav-tab{padding:9px}.cinema-app .studio-storyboard-workspace{grid-template-columns:1fr}.cinema-app .studio-inspector{position:static;order:2}.cinema-app .studio-scene-cover{height:clamp(240px,48vw,450px)}.cinema-app .v2-focused-scene,.cinema-app .v2-assets-workspace,.cinema-app .script-reference-workspace,.cinema-app .script-review-workspace{grid-template-columns:1fr}.cinema-app .v2-assets-list,.cinema-app .v2-scene-list,.cinema-app .script-reference-list,.cinema-app .script-inventory-scene-list{flex-direction:row;max-height:none;overflow-x:auto}.cinema-app .v2-assets-list button,.cinema-app .v2-scene-list button,.cinema-app .script-reference-list button,.cinema-app .script-inventory-scene-list button{flex:0 0 160px}.cinema-app .v2-asset-editor{grid-column:1}}
-@media(max-width:740px){.cinema-header{height:64px;padding:0 14px;gap:6px}.cinema-brand-icon{width:36px;height:36px}.cinema-brand strong{font-size:11px}.cinema-brand small{font-size:8px}.cinema-current-project,.cinema-header-divider,.cinema-ai,.cinema-header-end .cinema-icon-action{display:none}.cinema-save{font-size:0;padding:10px}.cinema-save svg{width:17px}.cinema-mobile-toggle{display:grid;place-items:center}.cinema-content{padding:15px 10px 30px}.cinema-heading{padding:10px 5px 18px}.cinema-heading h1{font-size:26px}.cinema-heading p{font-size:12px}.cinema-heading-stats>span{font-size:10px;padding:7px}.cinema-navigation{display:block;padding:5px;margin-bottom:12px}.cinema-nav-tabs{padding:2px;overflow-x:auto}.cinema-nav-tab{min-height:42px;font-size:11px;padding:9px 10px}.cinema-nav-actions{border-left:0;border-top:1px solid #334155;padding:6px 3px 3px;margin-top:5px;justify-content:flex-end}.cinema-nav-actions button{font-size:10px;padding:8px 10px}.cinema-app .section-heading{padding:14px;flex-wrap:wrap}.cinema-app .form-content{padding:14px}.cinema-app .studio-sequence-header{padding:14px;flex-wrap:wrap}.cinema-app .studio-sequence-strip{padding:6px 12px 15px}.cinema-app .studio-sequence-item{flex-basis:108px}.cinema-app .studio-sequence-thumb{height:61px}.cinema-app .studio-storyboard-workspace{padding:0 10px;gap:12px}.cinema-app .studio-scene-cover{height:240px}.cinema-app .studio-inspector{padding:12px}.cinema-app .studio-next-step{margin:12px;display:block;padding:15px}.cinema-app .studio-next-step button{margin-top:14px;width:100%}.cinema-app .scene-controls{gap:5px}.cinema-app .scene-card-head{flex-wrap:wrap}.cinema-app .cinema-story-bible{margin:10px}.cinema-app .concept-grid{padding:10px;grid-template-columns:1fr}.cinema-app .script-studio-tabs,.cinema-app .v2-tabs{top:64px}.cinema-app .script-reference-workspace,.cinema-app .script-review-workspace,.cinema-app .v2-focused-scene,.cinema-app .v2-assets-workspace{padding:10px;gap:10px}.cinema-app .page-footer{padding:14px;gap:10px;flex-wrap:wrap}.cinema-app .scene-editor-details{margin:8px}.cinema-app .v2-asset-editor{padding:10px}}
+/* ============================================================================
+   MM Storyboard Studio — Linear-Design-Analysis Dark System (DESIGN.md)
+   Near-black #010102 canvas, four-step charcoal surface ladder (#0f1011 -> #191a1b),
+   hairline borders (#23252a -> #3e3e44), #f7f8f8 ink, and scarce Linear lavender
+   (#5e6ad2) accent on brand mark, focus rings, and intentional primary CTAs.
+   ============================================================================ */
+
+:root {
+  color-scheme: dark;
+  --font-ui: "Inter", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Myanmar", "Myanmar Text", system-ui, sans-serif;
+  --font-display: "Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Myanmar", "Myanmar Text", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+
+  /* DESIGN.md canonical Linear tokens */
+  --color-primary: #5e6ad2;
+  --color-on-primary: #ffffff;
+  --color-primary-hover: #828fff;
+  --color-primary-focus: #5e69d1;
+  --color-brand-secure: #7a7fad;
+  --color-semantic-success: #27a644;
+  --color-semantic-overlay: #000000;
+
+  --color-canvas: #010102;
+  --color-surface-1: #0f1011;
+  --color-surface-2: #141516;
+  --color-surface-3: #18191a;
+  --color-surface-4: #191a1b;
+
+  --color-hairline: #23252a;
+  --color-hairline-strong: #34343a;
+  --color-hairline-tertiary: #3e3e44;
+
+  --color-ink: #f7f8f8;
+  --color-ink-muted: #d0d6e0;
+  --color-ink-subtle: #8a8f98;
+  --color-ink-tertiary: #62666d;
+
+  --color-inverse-canvas: #ffffff;
+  --color-inverse-ink: #000000;
+
+  /* Semantic workspace aliases mapped to the 4-step surface ladder */
+  --bg-canvas: var(--color-canvas);
+  --bg-surface: var(--color-surface-2);
+  --bg-panel: var(--color-surface-1);
+  --bg-elevated: var(--color-surface-3);
+  --bg-hover: var(--color-surface-4);
+  --bg-input: var(--color-surface-1);
+  --surface-2: var(--color-surface-2);
+
+  --border-subtle: var(--color-hairline);
+  --border-default: var(--color-hairline);
+  --border-strong: var(--color-hairline-strong);
+  --border-tertiary: var(--color-hairline-tertiary);
+
+  --ink: var(--color-ink);
+  --ink-secondary: var(--color-ink-muted);
+  --muted: var(--color-ink-subtle);
+  --ink-tertiary: var(--color-ink-tertiary);
+  --line: var(--color-hairline);
+  --panel: var(--color-surface-1);
+
+  /* Single chromatic accent: Linear lavender-blue */
+  --primary-bg: var(--color-primary);
+  --primary-hover: var(--color-primary-hover);
+  --primary-focus: var(--color-primary-focus);
+  --primary-ink: var(--color-on-primary);
+
+  --blue: var(--color-primary);
+  --blue-dark: var(--color-primary-focus);
+  --blue-light: rgba(94, 106, 210, 0.12);
+  --accent: var(--color-primary);
+  --accent-soft: var(--color-surface-2);
+  --accent-border: rgba(94, 106, 210, 0.55);
+  --accent-text: #828fff;
+  --accent-light: #828fff;
+
+  /* Semantic states (Linear restraint: #27a644 success, neutral slate notices) */
+  --green: var(--color-semantic-success);
+  --ok-bg: rgba(39, 166, 68, 0.12);
+  --ok-border: rgba(39, 166, 68, 0.34);
+  --ok-text: #56c26f;
+
+  --warn-bg: var(--color-surface-2);
+  --warn-border: var(--color-hairline-strong);
+  --warn-text: var(--color-ink-muted);
+
+  --err-bg: rgba(217, 74, 88, 0.10);
+  --err-border: rgba(217, 74, 88, 0.32);
+  --err-text: #f39ca5;
+
+  /* DESIGN.md shape & elevation tokens */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-pill: 9999px;
+  --edge-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  --focus-ring: 0 0 0 2px rgba(94, 105, 209, 0.5);
+  --shadow: none;
+
+  font-family: var(--font-ui);
+}
+
+html {
+  background: var(--bg-canvas);
+}
+
+body {
+  margin: 0;
+  background: var(--bg-canvas) !important;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: -0.05px;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+select,
+input,
+textarea {
+  font: inherit;
+}
+
+button:focus-visible,
+summary:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+a:focus-visible {
+  outline: 2px solid rgba(94, 105, 209, 0.55);
+  outline-offset: 2px;
+}
+
+.cinema-app {
+  min-height: 100vh;
+  background: var(--bg-canvas);
+  color: var(--ink);
+  font-family: var(--font-ui);
+}
+
+.cinema-app a {
+  color: var(--accent-text);
+}
+
+.cinema-app a:hover {
+  color: var(--ink);
+}
+
+/* ============================================================================
+   Header (top-nav: 56px, #010102) & Flat Stage Subbar
+   ============================================================================ */
+.cinema-header {
+  height: 56px;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 max(24px, calc((100vw - 1280px) / 2));
+  background: rgba(1, 1, 2, 0.92);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.cinema-header-start,
+.cinema-header-end,
+.cinema-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cinema-brand {
+  flex-shrink: 0;
+}
+
+.cinema-brand::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--color-primary);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  flex-shrink: 0;
+}
+
+.cinema-brand strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 14px;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cinema-header-sep {
+  color: var(--border-strong);
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.cinema-current-project {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 320px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.cinema-header-end {
+  margin-left: auto;
+  gap: 8px;
+}
+
+.cinema-header button {
+  cursor: pointer;
+}
+
+.cinema-ai {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid transparent;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.cinema-ai:hover {
+  background: var(--bg-elevated);
+  color: var(--ink);
+}
+
+.cinema-ai.online {
+  color: var(--ok-text);
+}
+
+.cinema-ai.offline {
+  color: var(--err-text);
+}
+
+.cinema-lang-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.cinema-lang-switch button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.55;
+  padding: 4px 11px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.cinema-lang-switch button:hover {
+  color: var(--ink);
+}
+
+.cinema-lang-switch button.active {
+  background: var(--color-surface-2);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.cinema-icon-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  color: var(--ink-secondary);
+  min-width: 36px;
+  height: 36px;
+  list-style: none;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.cinema-icon-action:hover {
+  background: var(--color-surface-2);
+  border-color: var(--border-subtle);
+  color: var(--ink);
+}
+
+.cinema-save {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  white-space: nowrap;
+  background: var(--primary-bg);
+  color: var(--primary-ink);
+  border: 1px solid transparent;
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
+  font-weight: 500;
+  font-size: 13.5px;
+  line-height: 1.2;
+  transition: background 150ms ease, opacity 150ms ease;
+}
+
+.cinema-save:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
+.cinema-save:active:not(:disabled) {
+  background: var(--primary-focus);
+}
+
+.cinema-mobile-toggle {
+  display: none;
+  border: 1px solid var(--border-default);
+  background: transparent;
+  color: var(--ink);
+  border-radius: var(--radius-sm);
+  min-width: 34px;
+  height: 34px;
+}
+
+.cinema-more {
+  position: relative;
+}
+
+.cinema-more[open] > summary {
+  background: var(--bg-elevated);
+  border-color: var(--border-default);
+  color: var(--ink);
+}
+
+.cinema-more .topbar-more-menu {
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 120;
+  min-width: 196px;
+  padding: 5px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+}
+
+.cinema-more .topbar-more-menu > button,
+.cinema-more .topbar-more-menu > label {
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  color: var(--ink) !important;
+  font-size: 12.5px;
+  font-weight: 500;
+  min-height: 36px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+}
+
+.cinema-more .topbar-more-menu > button:hover:not(:disabled),
+.cinema-more .topbar-more-menu > label:hover {
+  background: var(--bg-hover) !important;
+  color: #ffffff !important;
+}
+
+.cinema-subbar {
+  background: var(--color-surface-1);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.cinema-subbar-inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 24px;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.cinema-nav-tabs,
+.cinema-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cinema-nav-tabs {
+  gap: 2px;
+  overflow-x: auto;
+  align-self: stretch;
+}
+
+.cinema-nav-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 46px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  padding: 0 12px;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 500;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: color 150ms ease, border-color 150ms ease;
+}
+
+.cinema-nav-tab:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.cinema-nav-tab.active {
+  color: var(--ink);
+  border-bottom-color: var(--color-primary);
+}
+
+.cinema-nav-tab:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.cinema-nav-number {
+  font-size: 11.5px;
+  color: var(--ink-tertiary);
+  font-weight: 500;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.cinema-nav-tab.active .cinema-nav-number {
+  color: var(--accent-text);
+}
+
+.cinema-subbar-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  margin-left: auto;
+  padding-right: 10px;
+}
+
+.cinema-nav-actions {
+  flex-shrink: 0;
+  padding-left: 12px;
+  border-left: 1px solid var(--border-subtle);
+}
+
+.cinema-nav-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--ink-secondary);
+  padding: 6px 11px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.cinema-nav-actions button:last-child {
+  border-color: var(--border-subtle);
+  background: var(--color-surface-2);
+  color: var(--ink);
+}
+
+.cinema-nav-actions button:hover:not(:disabled) {
+  background: var(--color-surface-3);
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.cinema-nav-actions button.active {
+  background: var(--color-surface-3);
+  border-color: var(--accent-border);
+  color: var(--ink);
+}
+
+/* ============================================================================
+   Main Container (max-width: 1280px per DESIGN.md)
+   ============================================================================ */
+.cinema-main {
+  max-width: 1280px;
+  margin: 0 auto;
+  min-width: 0;
+}
+
+.cinema-content {
+  padding: 24px 24px 64px;
+}
+
+.scene-field-group {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.scene-field-group-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.draft-export-bar-copy {
+  display: grid;
+  gap: 4px;
+}
+
+.script-scenes-review-collapse {
+  margin-top: 16px;
+}
+
+/* ============================================================================
+   Unified Panels, Typography, Buttons, Inputs & Alerts
+   ============================================================================ */
+.cinema-workspace {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cinema-workspace > .panel,
+.cinema-workspace > .storyboard-section,
+.cinema-workspace > .results-section,
+.cinema-workspace > .shot-workspace {
+  margin-top: 0;
+  margin-bottom: 18px;
+}
+
+.cinema-app .panel,
+.cinema-app .storyboard-section,
+.cinema-app .results-section,
+.cinema-app .shot-workspace {
+  border: 1px solid var(--border-subtle) !important;
+  background: var(--bg-panel) !important;
+  border-radius: var(--radius-lg) !important;
+  box-shadow: var(--edge-highlight) !important;
+  color: var(--ink);
+  overflow: clip !important;
+}
+
+.cinema-app .section-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-bottom: 1px solid var(--border-subtle) !important;
+  padding: 22px 24px;
+  background: transparent !important;
+}
+
+.cinema-app .section-heading h2,
+.cinema-app h2,
+.cinema-app h3,
+.cinema-app h4 {
+  font-family: var(--font-display);
+  color: var(--ink);
+}
+
+.cinema-app .section-heading h2 {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.4px;
+}
+
+.cinema-app .section-heading p,
+.cinema-app .field-hint,
+.cinema-app .page-description {
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.cinema-app .section-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--color-surface-2) !important;
+  color: var(--color-brand-secure) !important;
+}
+
+.cinema-app .panel-kicker,
+.cinema-app .count-pill {
+  margin-left: auto;
+  padding: 4px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.4px;
+}
+
+.cinema-app .subsection-label {
+  margin: 16px 0 12px;
+}
+
+.cinema-app .subsection-label span:first-child {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.4px;
+}
+
+.cinema-app .subsection-line {
+  background: var(--border-subtle);
+}
+
+.cinema-app .form-content {
+  padding: 24px;
+}
+
+.cinema-app .field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+  color: var(--ink-secondary);
+}
+
+.cinema-app label {
+  color: var(--ink-secondary);
+}
+
+.cinema-app .field-label {
+  color: var(--ink-secondary) !important;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.cinema-app .input,
+.cinema-app input.input,
+.cinema-app select.input,
+.cinema-app textarea.input {
+  width: 100%;
+  background: var(--bg-input) !important;
+  border: 1px solid var(--border-strong) !important;
+  color: var(--ink) !important;
+  border-radius: var(--radius-md);
+  padding: 9px 12px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+  box-shadow: none !important;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background 150ms ease;
+}
+
+.cinema-app .input::placeholder,
+.cinema-app textarea::placeholder {
+  color: var(--ink-tertiary);
+}
+
+.cinema-app .input:focus {
+  border-color: var(--primary-focus) !important;
+  box-shadow: var(--focus-ring) !important;
+  background: var(--bg-input) !important;
+}
+
+.cinema-app select.input option {
+  background: var(--color-surface-1);
+  color: var(--ink);
+}
+
+.cinema-app .topic-input {
+  font-size: 14.5px;
+  line-height: 1.65;
+  min-height: 96px !important;
+}
+
+.cinema-app textarea {
+  resize: vertical;
+  max-width: 100%;
+}
+
+.cinema-app .file-input {
+  padding: 9px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.cinema-app .primary-button,
+.cinema-app .new-project-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 14px;
+  background: var(--primary-bg) !important;
+  border: 1px solid transparent !important;
+  color: var(--primary-ink) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+  border-radius: var(--radius-md);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  transition: background 150ms ease, opacity 150ms ease;
+}
+
+.cinema-app .primary-button:hover:not(:disabled),
+.cinema-app .new-project-button:hover:not(:disabled) {
+  background: var(--primary-hover) !important;
+}
+
+.cinema-app .primary-button:active:not(:disabled),
+.cinema-app .new-project-button:active:not(:disabled) {
+  background: var(--primary-focus) !important;
+}
+
+.cinema-app .secondary-button,
+.cinema-app .quiet-button,
+.cinema-app .settings-button,
+.cinema-app .upload-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 8px 14px;
+  background: var(--color-surface-2) !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: var(--radius-md);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.cinema-app .secondary-button:hover:not(:disabled),
+.cinema-app .quiet-button:hover:not(:disabled),
+.cinema-app .settings-button:hover:not(:disabled),
+.cinema-app .upload-button:hover {
+  background: var(--color-surface-3) !important;
+  border-color: var(--border-strong) !important;
+  color: #ffffff !important;
+}
+
+.cinema-app .small-primary {
+  min-height: 36px;
+  padding: 8px 14px;
+  font-size: 13px;
+}
+
+.cinema-app .generate-button {
+  min-height: 40px;
+  padding: 9px 18px;
+  font-size: 14px;
+}
+
+.cinema-app .full-width.secondary-button {
+  background: var(--color-surface-2) !important;
+  border-color: var(--border-strong) !important;
+  color: var(--ink) !important;
+}
+
+.cinema-app .icon-button {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-md);
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-secondary);
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.cinema-app .icon-button:hover:not(:disabled) {
+  background: var(--color-surface-2);
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.cinema-app .inline-link,
+.cinema-app .copy-prompt-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: transparent;
+  color: var(--accent-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 3px 6px;
+  border-radius: 5px;
+}
+
+.cinema-app .inline-link:hover,
+.cinema-app .copy-prompt-link:hover {
+  color: #ffffff;
+  background: var(--accent-soft);
+}
+
+.cinema-app button:disabled {
+  opacity: 0.44;
+  cursor: not-allowed;
+}
+
+/* Alerts & Inline Status Callouts */
+.cinema-app .alert {
+  border-radius: var(--radius-md);
+  padding: 13px 15px;
+  font-size: 13px;
+  line-height: 1.65;
+  margin-bottom: 16px;
+}
+
+.cinema-app .error-alert {
+  background: var(--err-bg);
+  border: 1px solid var(--err-border);
+  color: var(--err-text);
+}
+
+.cinema-app .success-alert {
+  background: var(--ok-bg);
+  border: 1px solid var(--ok-border);
+  color: var(--ok-text);
+}
+
+.cinema-app .error-alert-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+}
+
+.cinema-app .error-alert-main > svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.cinema-app .error-alert-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.cinema-app .error-alert-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cinema-app .error-alert-actions button.secondary-button,
+.cinema-app .error-alert-actions button.quiet-button {
+  margin-left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  font-size: 12px;
+  border-radius: var(--radius-sm);
+}
+
+.cinema-app .error-alert-actions button.secondary-button {
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  color: var(--ink);
+}
+
+.cinema-app .error-alert-actions button.quiet-button {
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-secondary);
+}
+
+.cinema-app .alert-dismiss {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+.cinema-app .inline-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.cinema-app .studio-stage-head {
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cinema-app .studio-stage-head h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.4px;
+  line-height: 1.25;
+}
+
+.cinema-app .studio-stage-head > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.cinema-app .studio-stage-head .workflow-toolbar {
+  padding: 10px 0 0;
+}
+
+.cinema-app .studio-inline-status {
+  margin: 10px 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--ok-border);
+  background: var(--ok-bg);
+  color: var(--ok-text);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.cinema-app .studio-inline-alert {
+  margin: 10px 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--warn-border);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.cinema-app .studio-stage-banner {
+  margin: 0 20px 16px;
+}
+
+.cinema-app .studio-meta-line {
+  margin: 8px 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.cinema-app .workflow-toolbar {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* ============================================================================
+   Step 1: Video Brief & Existing Screenplay
+   ============================================================================ */
+.cinema-app .brief-panel .form-content {
+  display: block;
+}
+
+.cinema-app .brief-panel .form-grid {
+  margin-top: 16px;
+  gap: 14px;
+}
+
+.cinema-app .style-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.cinema-app .style-option {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding: 14px 16px;
+  background: var(--color-surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  color: var(--ink);
+  gap: 4px;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.cinema-app .style-option:hover {
+  border-color: var(--border-strong);
+  background: var(--color-surface-2);
+  transform: none;
+}
+
+.cinema-app .style-option.chosen {
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-primary);
+  color: var(--ink);
+  box-shadow: var(--edge-highlight);
+}
+
+.cinema-app .style-option-title {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.cinema-app .style-option-hint {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.cinema-app .selected-check {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+
+.cinema-app .existing-screenplay-chevron {
+  margin-left: auto;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.cinema-app .advanced-toggle {
+  border-top: 1px solid var(--border-subtle);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 16px 0 4px;
+}
+
+.cinema-app .advanced-toggle span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.cinema-app .advanced-content {
+  margin-top: 14px;
+  padding: 18px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+}
+
+.cinema-app .compatibility-note {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  line-height: 1.65;
+  padding: 12px 14px;
+}
+
+.cinema-app .upload-box {
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-panel);
+  padding: 16px;
+}
+
+.cinema-app .upload-icon {
+  background: var(--color-surface-2);
+  border: 1px solid var(--border-subtle);
+  color: var(--color-brand-secure);
+}
+
+.cinema-app .upload-copy strong {
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.cinema-app .upload-copy strong span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.cinema-app .upload-copy p {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.cinema-app .reference-chip {
+  background: var(--color-surface-2);
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  padding: 6px 9px;
+  border-radius: var(--radius-sm);
+}
+
+.cinema-app .reference-chip button {
+  color: var(--muted);
+}
+
+.cinema-app .reference-chip button:hover {
+  color: var(--err-text);
+}
+
+.cinema-app .brief-footer {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border-subtle);
+  background: transparent;
+}
+
+.cinema-app .footer-info {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.cinema-app .secure-icon {
+  background: var(--color-surface-2);
+  border: 1px solid var(--border-subtle);
+  color: var(--color-brand-secure);
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+}
+
+.cinema-app .existing-screenplay-panel {
+  background: var(--bg-panel) !important;
+}
+
+.cinema-app .existing-screenplay-summary {
+  cursor: pointer;
+}
+
+/* ============================================================================
+   Step 2: Screenplay Studio & Step 3: Burmese Draft Editor
+   ============================================================================ */
+.cinema-app .screenplay-studio {
+  gap: 0;
+}
+
+.cinema-app .script-studio-tabs,
+.cinema-app .v2-tabs {
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  position: sticky;
+  top: 56px;
+  z-index: 8;
+  background: var(--color-surface-1);
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 0 20px;
+}
+
+.cinema-app .script-studio-tabs button,
+.cinema-app .v2-tabs button {
+  flex: 0 0 auto;
+  min-height: 42px;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 150ms ease, border-color 150ms ease;
+}
+
+.cinema-app .script-studio-tabs button:hover:not(:disabled),
+.cinema-app .v2-tabs button:hover:not(:disabled) {
+  background: transparent;
+  color: var(--ink);
+}
+
+.cinema-app .script-studio-tabs button.active,
+.cinema-app .v2-tabs button.active {
+  background: transparent;
+  border-bottom-color: var(--color-primary);
+  color: var(--ink);
+}
+
+.cinema-app .script-studio-tabs button:disabled {
+  opacity: 0.35;
+}
+
+.cinema-app .concept-grid {
+  background: transparent;
+  padding: 20px 24px;
+  gap: 16px;
+}
+
+.cinema-app .script-stage .concept-grid {
+  padding: 4px 0 0;
+}
+
+.cinema-app .concept-card {
+  background: var(--color-surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  color: var(--ink);
+  box-shadow: var(--edge-highlight);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cinema-app .concept-card.selected {
+  border-color: var(--color-primary);
+  background: var(--color-surface-2);
+  box-shadow: var(--edge-highlight);
+}
+
+.cinema-app .concept-card h3 {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.cinema-app .concept-card p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink-secondary);
+}
+
+.cinema-app .concept-meta {
+  color: var(--muted) !important;
+  font-size: 12px !important;
+}
+
+.cinema-app .concept-card > button {
+  margin-top: auto;
+  align-self: flex-start;
+}
+
+.cinema-app .concept-visual {
+  background: var(--bg-elevated) !important;
+}
+
+.cinema-app .concept-direction,
+.cinema-app .story-arc,
+.cinema-app .arc-beat {
+  background: var(--bg-panel);
+  border-color: var(--border-subtle);
+}
+
+.cinema-app .script-stage,
+.cinema-app .v2-export-workspace {
+  padding: 20px 24px;
+}
+
+.cinema-app .script-stage > h2,
+.cinema-app .script-stage > h3 {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.4px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.cinema-app .script-stage > p {
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.cinema-app .script-stage .scene-fieldset {
+  padding: 0;
+}
+
+.cinema-app .script-stage textarea[rows="22"] {
+  min-height: 300px;
+  max-height: 58vh;
+  overflow: auto;
+  resize: vertical;
+}
+
+.cinema-app .script-preview-details,
+.cinema-app .script-prompt-details {
+  margin: 12px 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  overflow: hidden;
+}
+
+.cinema-app .script-preview-details > summary,
+.cinema-app .script-prompt-details > summary {
+  cursor: pointer;
+  padding: 11px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--bg-elevated);
+  border-bottom: 1px solid transparent;
+}
+
+.cinema-app .script-preview-details[open] > summary,
+.cinema-app .script-prompt-details[open] > summary {
+  border-bottom-color: var(--border-subtle);
+}
+
+.cinema-app .script-preview-pre {
+  margin: 0;
+  padding: 16px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--ink-secondary);
+  max-height: 50vh;
+  overflow: auto;
+}
+
+.cinema-app .script-prompt-details > .input,
+.cinema-app .script-prompt-details > .inline-action-row {
+  margin: 12px 14px;
+  width: calc(100% - 28px);
+}
+
+.cinema-app .polish-candidate-box {
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+}
+
+.cinema-app .script-next-row {
+  padding: 0 24px 20px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.cinema-app .script-reference-workspace,
+.cinema-app .script-review-workspace,
+.cinema-app .v2-focused-scene,
+.cinema-app .v2-assets-workspace {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  gap: 16px;
+  padding: 20px 24px;
+  align-items: start;
+}
+
+.cinema-app .v2-assets-workspace > h3,
+.cinema-app .v2-assets-workspace > p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.cinema-app .v2-assets-list,
+.cinema-app .v2-scene-list,
+.cinema-app .script-reference-list,
+.cinema-app .script-inventory-scene-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 70vh;
+  overflow: auto;
+  min-width: 0;
+}
+
+.cinema-app .v2-assets-list button,
+.cinema-app .v2-scene-list button,
+.cinema-app .script-reference-list button,
+.cinema-app .script-inventory-scene-list button {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  padding: 11px 13px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--color-surface-2);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.cinema-app .v2-assets-list button:hover,
+.cinema-app .v2-scene-list button:hover,
+.cinema-app .script-reference-list button:hover,
+.cinema-app .script-inventory-scene-list button:hover {
+  background: var(--color-surface-3);
+  border-color: var(--border-strong);
+}
+
+.cinema-app .v2-assets-list button.active,
+.cinema-app .v2-scene-list button.active,
+.cinema-app .script-reference-list button.active,
+.cinema-app .script-inventory-scene-list button.active {
+  border-color: var(--color-primary);
+  background: var(--color-surface-3);
+  color: #ffffff;
+}
+
+.cinema-app .v2-assets-list small,
+.cinema-app .v2-scene-list small,
+.cinema-app .script-reference-list small {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.cinema-app .v2-asset-editor,
+.cinema-app .v2-scene-editor,
+.cinema-app .script-reference-workspace > .scene-card,
+.cinema-app .script-review-card {
+  min-width: 0;
+  margin: 0 !important;
+  padding: 18px 20px;
+}
+
+.cinema-app .v2-asset-editor {
+  grid-column: 2;
+}
+
+.cinema-app .v2-project-bible {
+  padding: 20px 24px;
+}
+
+.cinema-app .v2-scene-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.cinema-app .v2-scene-editor-head h3 {
+  margin: 0;
+  padding: 0 !important;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.cinema-app .v2-scene-editor-head .secondary-button.active,
+.cinema-app .v2-scene-editor-head .quiet-button.active {
+  border-color: var(--color-primary) !important;
+  background: var(--color-surface-3) !important;
+  color: #ffffff !important;
+}
+
+.cinema-app .ref-check-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.cinema-app .ref-check-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 11px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.cinema-app .ref-check-item:has(input:checked) {
+  border-color: var(--color-primary);
+  background: var(--color-surface-3);
+  color: var(--ink);
+}
+
+.cinema-app .ref-check-item input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--blue);
+  flex-shrink: 0;
+}
+
+.cinema-app .script-review-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  padding: 16px 18px;
+}
+
+.cinema-app .v2-detail-tabs {
+  position: static;
+  top: auto;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 16px;
+  padding: 8px 10px;
+}
+
+.cinema-app .v2-scene-editor .scene-fieldset {
+  padding: 0;
+}
+
+.cinema-app .scene-bridge-panel {
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cinema-app .scene-card > .scene-bridge-panel {
+  margin: 14px 16px 0;
+}
+
+.cinema-app .scene-bridge-panel > strong {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--accent-text);
+}
+
+.cinema-app .scene-bridge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.cinema-app .scene-bridge-card {
+  padding: 12px 13px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cinema-app .scene-bridge-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-text);
+}
+
+.cinema-app .scene-bridge-card p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.cinema-app .scene-bridge-card small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.cinema-app .scene-bridge-card button {
+  align-self: flex-start;
+  margin-top: 4px;
+  min-height: 32px;
+  font-size: 12px;
+  padding: 6px 11px;
+}
+
+/* ============================================================================
+   Step 3: English Storyboard, Overview, Audit, Sequence & Inspector
+   ============================================================================ */
+.cinema-app .storyboard-section > h2,
+.cinema-app .storyboard-section > p {
+  margin-left: 24px;
+  margin-right: 24px;
+}
+
+.cinema-story-bible {
+  margin: 16px 24px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  overflow: hidden;
+}
+
+.cinema-story-bible > summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--bg-elevated);
+}
+
+.cinema-story-bible > summary svg:last-child {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.cinema-story-bible > summary::-webkit-details-marker {
+  display: none;
+}
+
+.cinema-story-bible[open] > summary {
+  border-bottom: 1px solid var(--border-default);
+}
+
+.cinema-app .storyboard-overview {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 18px;
+  gap: 14px;
+}
+
+.cinema-app .overview-main,
+.cinema-app .visual-bible {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  padding: 18px;
+  color: var(--ink-secondary);
+}
+
+.cinema-app .overview-eyebrow {
+  color: var(--accent-text);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+}
+
+.cinema-app .overview-main h3 {
+  color: var(--ink);
+  font-size: 18px;
+  line-height: 1.4;
+  margin: 8px 0;
+}
+
+.cinema-app .overview-main p,
+.cinema-app .visual-bible p {
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 1.75;
+}
+
+.cinema-app .overview-meta {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cinema-app .visual-bible > span {
+  color: var(--accent-text);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+}
+
+.cinema-app .contact-sheet-action {
+  margin: 16px 18px;
+  padding: 16px 18px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+}
+
+.cinema-app .contact-sheet-icon {
+  background: var(--blue-light);
+  color: var(--accent-text);
+}
+
+.cinema-app .contact-sheet-copy strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.cinema-app .contact-sheet-copy span {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.cinema-app .production-notes {
+  margin: 14px 18px 0;
+  padding: 14px 16px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius-md);
+  color: var(--warn-text);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.cinema-app .production-notes strong {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cinema-app .audit-panel {
+  margin: 16px 18px 18px;
+  padding: 16px 18px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+}
+
+.cinema-app .audit-heading > div > strong {
+  color: var(--ink);
+  font-size: 13.5px;
+}
+
+.cinema-app .audit-heading > div > strong svg {
+  color: var(--accent-text);
+}
+
+.cinema-app .audit-heading > div > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.cinema-app .audit-status {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+
+.cinema-app .audit-status.pass {
+  background: var(--ok-bg);
+  border: 1px solid var(--ok-border);
+  color: var(--ok-text);
+}
+
+.cinema-app .audit-status.warn {
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-text);
+}
+
+.cinema-app .audit-item {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+}
+
+.cinema-app .audit-check.ok {
+  background: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.cinema-app .audit-check.issue {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.cinema-app .audit-item strong {
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.cinema-app .audit-item p,
+.cinema-app .audit-disclaimer {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.cinema-app .workspace-advanced,
+.cinema-app .scene-extra,
+.cinema-app .scene-editor-details {
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.cinema-app .workspace-advanced {
+  margin: 14px 24px 0;
+}
+
+.cinema-app details > summary {
+  cursor: pointer;
+}
+
+.cinema-app .workspace-advanced > summary,
+.cinema-app .scene-editor-details > summary,
+.cinema-app .scene-extra > summary {
+  color: var(--ink);
+  background: var(--bg-elevated);
+  border-bottom: 1px solid transparent;
+  padding: 13px 16px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.cinema-app .workspace-advanced[open] > summary,
+.cinema-app .scene-editor-details[open] > summary,
+.cinema-app .scene-extra[open] > summary {
+  border-bottom-color: var(--border-subtle);
+}
+
+.cinema-app .workflow-guide-body {
+  padding: 16px 18px;
+}
+
+.cinema-app .workflow-guide-body p {
+  margin: 0;
+  white-space: pre-line;
+  font-size: 13px;
+  line-height: 1.85;
+  color: var(--ink-secondary);
+}
+
+.cinema-app .studio-sequence-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px 10px;
+}
+
+.cinema-app .studio-sequence-kicker {
+  display: block;
+  color: var(--accent-text);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  font-weight: 700;
+}
+
+.cinema-app .studio-sequence-header h3 {
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  margin: 6px 0 4px;
+}
+
+.cinema-app .studio-sequence-header p {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0;
+}
+
+.cinema-app .studio-sequence-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 24px 14px;
+}
+
+.cinema-app .studio-sequence-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 240px;
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 7px 11px;
+  background: var(--color-surface-2);
+  color: var(--ink-secondary);
+  text-align: left;
+  transition: border-color 150ms ease, background 150ms ease, color 150ms ease;
+}
+
+.cinema-app .studio-sequence-item:hover,
+.cinema-app .studio-sequence-item.selected {
+  border-color: var(--color-primary);
+  background: var(--color-surface-3);
+  color: var(--ink);
+}
+
+.cinema-app .studio-sequence-item-num {
+  font-size: 11.5px;
+  font-weight: 500;
+  font-family: var(--font-mono);
+  color: var(--accent-text);
+  font-variant-numeric: tabular-nums;
+  flex: 0 0 auto;
+}
+
+.cinema-app .studio-sequence-item.selected .studio-sequence-item-num {
+  color: var(--ink);
+}
+
+.cinema-app .studio-sequence-item-title {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cinema-app .studio-sequence-item-dur {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  flex: 0 0 auto;
+}
+
+.cinema-app .studio-sequence-item.selected .studio-sequence-item-dur {
+  color: var(--ink-secondary);
+}
+
+.cinema-app .studio-storyboard-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  padding: 0 24px;
+}
+
+.cinema-app .scene-list {
+  min-width: 0;
+  padding: 0;
+  gap: 16px;
+}
+
+.cinema-app .scene-card {
+  background: var(--color-surface-1) !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  color: var(--ink);
+}
+
+.cinema-app .studio-storyboard-workspace .scene-card {
+  margin: 0;
+}
+
+.cinema-app .studio-scene-cover {
+  position: relative;
+  height: clamp(280px, 36vw, 480px);
+  background: var(--bg-canvas);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.cinema-app .studio-scene-cover > img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.cinema-app .studio-scene-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  padding: 24px;
+  height: 100%;
+  width: 100%;
+  background: var(--bg-canvas);
+  color: var(--muted);
+}
+
+.cinema-app .studio-scene-placeholder strong {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.cinema-app .studio-scene-placeholder span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.cinema-app .studio-scene-cover-count {
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  background: rgba(1, 1, 2, 0.88);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  color: var(--ink);
+  padding: 5px 10px;
+  font-size: 11.5px;
+  font-family: var(--font-mono);
+  letter-spacing: 0.06em;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.cinema-app .scene-card-head {
+  background: var(--color-surface-2);
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 14px 16px;
+  gap: 10px;
+}
+
+.cinema-app .studio-inspect-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.cinema-app .studio-inspect-trigger:hover {
+  background: var(--color-surface-3);
+  border-color: var(--color-primary);
+  color: var(--ink);
+}
+
+.cinema-app .scene-number {
+  background: var(--color-surface-3);
+  border: 1px solid var(--border-subtle);
+  color: var(--ink);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.cinema-app .scene-title-input {
+  color: var(--ink) !important;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.cinema-app .scene-tags {
+  color: var(--muted);
+  font-size: 11.5px;
+  gap: 10px;
+}
+
+.cinema-app .quality-tag {
+  border-radius: 5px;
+  padding: 3px 7px;
+  background: var(--ok-bg);
+  color: var(--ok-text);
+  border: 1px solid var(--ok-border);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.cinema-app .quality-tag.warn {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  border-color: var(--warn-border);
+}
+
+.cinema-app .scene-prompts-direct {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: var(--bg-surface);
+}
+
+.cinema-app .scene-prompt-refs {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 9px 12px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.cinema-app .scene-prompt-refs strong {
+  color: var(--accent-text);
+  font-size: 12px;
+}
+
+.cinema-app .ref-kind-section {
+  width: 100%;
+}
+
+.cinema-app .scene-card-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.cinema-app .scene-card-pagination-count {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.cinema-app .tools-drawer-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 14px 16px 16px;
+}
+
+.cinema-app .tools-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.cinema-app .tools-group:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.cinema-app .tools-group-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.cinema-app .tools-group .workflow-toolbar {
+  padding: 0;
+}
+
+.cinema-app .scene-prompt-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cinema-app .scene-prompt-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cinema-app .scene-prompt-voiceover {
+  padding: 9px 12px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.cinema-app .scene-prompt-voiceover strong {
+  color: var(--ink);
+}
+
+.cinema-app .scene-controls {
+  background: var(--bg-panel);
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px;
+}
+
+.cinema-app .scene-controls .input {
+  width: auto;
+  max-width: 190px;
+  font-size: 12.5px;
+  padding: 8px 11px;
+}
+
+.cinema-app .scene-editor-details {
+  margin: 14px 16px 16px;
+}
+
+.cinema-app .scene-content {
+  padding: 16px;
+  color: var(--ink-secondary);
+}
+
+.cinema-app .scene-detail {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+}
+
+.cinema-app .scene-detail > span,
+.cinema-app .two-detail span {
+  color: var(--accent-text);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.cinema-app .scene-detail p,
+.cinema-app .two-detail p {
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.cinema-app .prompt-editor {
+  min-height: 170px !important;
+  background: var(--bg-input) !important;
+  color: var(--ink) !important;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.cinema-app .scene-extra {
+  margin-top: 10px;
+  padding-top: 0;
+}
+
+.cinema-app .scene-extra .scene-extra-grid {
+  padding: 14px 16px 4px;
+}
+
+.cinema-app .scene-audit-list {
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.cinema-app .scene-audit-line {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  color: var(--ok-text);
+  font-size: 12px;
+}
+
+.cinema-app .scene-audit-line.flagged {
+  color: var(--warn-text);
+  border-color: var(--warn-border);
+  background: var(--warn-bg);
+}
+
+.cinema-app .scene-audit-line small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.cinema-app .scene-card-foot {
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.cinema-app .scene-card-foot > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Scene Inspector Sidebar */
+.cinema-app .studio-inspector {
+  position: sticky;
+  top: 88px;
+  min-width: 0;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cinema-app .studio-inspector-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+}
+
+.cinema-app .studio-inspector-dot {
+  width: 7px;
+  height: 7px;
+  background: var(--blue);
+  border-radius: 50%;
+}
+
+.cinema-app .studio-inspector-title span {
+  font-size: 11.5px;
+  color: var(--accent-text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cinema-app .studio-inspector-title h3 {
+  font-size: 18px;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+  margin: 6px 0 2px;
+}
+
+.cinema-app .studio-inspector-statgrid {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cinema-app .studio-inspector-statgrid span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.cinema-inspector-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 10px;
+}
+
+.cinema-inspector-tabs button {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 7px 11px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.cinema-inspector-tabs button:hover {
+  background: var(--bg-panel);
+  color: var(--ink);
+}
+
+.cinema-inspector-tabs button.active {
+  background: var(--blue-light);
+  border-color: var(--accent-border);
+  color: #ffffff;
+}
+
+.cinema-inspector-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 165px;
+}
+
+.cinema-app .studio-inspector-section {
+  padding: 12px 13px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.cinema-app .studio-inspector-section strong {
+  display: block;
+  color: var(--accent-text);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.cinema-app .studio-inspector-section p {
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  line-height: 1.65;
+  margin: 6px 0 0;
+}
+
+.cinema-inspector-editor .field {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.cinema-scene-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  padding: 7px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cinema-scene-pagination button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  color: var(--ink);
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cinema-scene-pagination button:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--accent-border);
+}
+
+.cinema-scene-pagination span {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.cinema-app .studio-next-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin: 20px 24px;
+  padding: 18px 20px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.cinema-app .studio-next-step strong {
+  display: block;
+  font-size: 16px;
+  margin-top: 6px;
+  color: var(--ink);
+}
+
+.cinema-app .studio-next-step p {
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 1.65;
+  margin: 5px 0 0;
+}
+
+.cinema-app .studio-next-step button {
+  flex-shrink: 0;
+}
+
+.cinema-app .end-actions,
+.cinema-app .storyboard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cinema-app .end-actions {
+  padding: 0 24px;
+}
+
+/* ============================================================================
+   Step 4: Shot Breakdown Studio (Full Dark Cinema Theme)
+   ============================================================================ */
+.cinema-app .shot-workspace-header {
+  padding: 22px 24px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+}
+
+.cinema-app .shot-title-icon {
+  background: var(--blue-light);
+  color: var(--accent-text);
+  border-radius: var(--radius-md);
+}
+
+.cinema-app .shot-eyebrow {
+  color: var(--accent-text);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+}
+
+.cinema-app .shot-title-lockup h2 {
+  color: var(--ink);
+  font-size: 20px;
+}
+
+.cinema-app .shot-title-lockup p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.cinema-app .shot-header-stats {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  padding: 12px 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cinema-app .shot-header-stats strong {
+  color: var(--accent-text);
+  font-size: 17px;
+}
+
+.cinema-app .shot-header-stats span {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.cinema-app .shot-progress {
+  height: 4px;
+  background: var(--bg-surface);
+}
+
+.cinema-app .shot-progress > span {
+  background: var(--blue);
+}
+
+.cinema-app .shot-workflow-note {
+  margin: 18px 24px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  color: var(--ink-secondary);
+}
+
+.cinema-app .shot-workflow-note > svg {
+  color: var(--accent-text);
+}
+
+.cinema-app .shot-workflow-note strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.cinema-app .shot-workflow-note p {
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.cinema-app .shot-runtime-estimate {
+  border: 1px solid var(--ok-border);
+  background: var(--ok-bg);
+  border-radius: var(--radius-sm);
+  padding: 11px 13px;
+  margin-top: 12px;
+}
+
+.cinema-app .shot-runtime-estimate strong {
+  color: var(--ok-text);
+  font-size: 12.5px;
+}
+
+.cinema-app .shot-runtime-estimate span {
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.cinema-app .shot-runtime-estimate small {
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+}
+
+.cinema-app .shot-runtime-estimate.warning {
+  border-color: var(--warn-border);
+  background: var(--warn-bg);
+}
+
+.cinema-app .shot-runtime-estimate.warning strong {
+  color: var(--warn-text);
+}
+
+.cinema-app .shot-runtime-estimate.warning span,
+.cinema-app .shot-runtime-estimate.warning small {
+  color: var(--ink-secondary);
+}
+
+.cinema-app .shot-toolbar {
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+  gap: 10px;
+}
+
+.cinema-app .shot-workspace-layout {
+  background: var(--bg-surface);
+  grid-template-columns: 248px minmax(0, 1fr);
+}
+
+.cinema-app .shot-scene-nav {
+  padding: 16px 12px;
+  border-right: 1px solid var(--border-subtle);
+  background: var(--bg-panel);
+}
+
+.cinema-app .shot-scene-nav-heading {
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+}
+
+.cinema-app .shot-scene-nav-heading strong {
+  background: var(--blue-light);
+  color: var(--accent-text);
+  font-size: 11.5px;
+  width: 24px;
+  height: 24px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cinema-app .shot-scene-nav-item {
+  color: var(--ink-secondary);
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+}
+
+.cinema-app .shot-scene-nav-item:hover {
+  background: var(--bg-elevated);
+  border-color: var(--border-default);
+}
+
+.cinema-app .shot-scene-nav-item.active {
+  background: var(--blue-light);
+  border-color: var(--accent-border);
+  box-shadow: none;
+}
+
+.cinema-app .shot-scene-nav-number {
+  background: var(--bg-elevated);
+  color: var(--accent-text);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cinema-app .shot-scene-nav-item.active .shot-scene-nav-number {
+  background: var(--blue);
+  color: #ffffff;
+}
+
+.cinema-app .shot-scene-nav-copy strong {
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.cinema-app .shot-scene-nav-item.active .shot-scene-nav-copy strong {
+  color: #ffffff;
+}
+
+.cinema-app .shot-scene-nav-copy small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.cinema-app .scene-ready-dot {
+  background: var(--border-strong);
+}
+
+.cinema-app .scene-ready-dot.ready {
+  background: var(--color-semantic-success);
+  box-shadow: 0 0 0 3px rgba(39, 166, 68, 0.24);
+}
+
+.cinema-app .shot-scene-list {
+  background: var(--bg-surface);
+  padding: 20px 22px 24px;
+  gap: 14px;
+}
+
+.cinema-app .shot-scene-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+}
+
+.cinema-app .shot-scene-heading {
+  padding: 18px 20px 8px;
+}
+
+.cinema-app .shot-scene-meta {
+  color: var(--accent-text);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.cinema-app .shot-scene-meta span + span {
+  border-left-color: var(--border-default);
+  color: var(--muted);
+}
+
+.cinema-app .shot-scene-heading h3 {
+  color: var(--ink);
+  font-size: 16px;
+}
+
+.cinema-app .shot-scene-heading p,
+.cinema-app .shot-empty {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.cinema-app .shot-scene-actions {
+  padding: 12px 20px 16px;
+}
+
+.cinema-app .shot-state {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.cinema-app .shot-state.ready {
+  color: var(--ok-text);
+}
+
+.cinema-app .shot-list-details {
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.cinema-app .shot-list-details > summary {
+  color: var(--accent-text);
+  font-size: 13px;
+  padding: 14px 20px;
+}
+
+.cinema-app .shot-quick-actions {
+  padding: 0 18px 16px;
+  gap: 10px;
+}
+
+.cinema-app .shot-quick-row {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+}
+
+.cinema-app .shot-quick-row strong {
+  color: var(--accent-text);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cinema-app .shot-quick-row small {
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+}
+
+.cinema-app .shot-quick-row .quiet-button,
+.cinema-app .shot-quick-row .secondary-button {
+  min-height: 34px;
+  padding: 6px 11px;
+  font-size: 12px;
+}
+
+.cinema-app .shot-edit-details {
+  margin: 0 18px 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.cinema-app .shot-edit-details > summary {
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  padding: 13px 2px 6px;
+}
+
+.cinema-app .shot-cards {
+  padding: 6px 0 12px;
+  gap: 10px;
+}
+
+.cinema-app .shot-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+}
+
+.cinema-app .shot-card > summary {
+  color: var(--ink);
+  font-size: 13px;
+  padding: 13px 15px;
+  background: var(--bg-elevated);
+}
+
+.cinema-app .shot-number {
+  background: var(--blue-light);
+  color: var(--accent-text);
+  width: 30px;
+  height: 30px;
+  flex-basis: 30px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cinema-app .shot-card-title {
+  color: var(--ink);
+}
+
+.cinema-app .shot-duration {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cinema-app .shot-duration.warn {
+  color: var(--warn-text);
+}
+
+.cinema-app .shot-fields {
+  background: var(--bg-panel);
+  border-top: 1px solid var(--border-subtle);
+  padding: 16px;
+}
+
+.cinema-app .shot-extra-fields > summary {
+  color: var(--accent-text);
+  font-size: 12.5px;
+}
+
+.cinema-app .shot-validation {
+  font-size: 12.5px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+}
+
+.cinema-app .shot-validation strong {
+  font-size: 12.5px;
+}
+
+.cinema-app .shot-validation.warning {
+  border: 1px solid var(--warn-border);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.cinema-app .shot-validation.valid {
+  border: 1px solid var(--ok-border);
+  background: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.cinema-app .shot-approval {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  padding: 13px 14px;
+}
+
+.cinema-app .shot-approval strong {
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.cinema-app .shot-approval small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.cinema-app .shot-approval:has(input:checked) {
+  border-color: var(--ok-border);
+  background: var(--ok-bg);
+}
+
+.cinema-app .shot-approval:has(input:checked) strong {
+  color: var(--ok-text);
+}
+
+.cinema-app .shot-status {
+  padding: 12px 24px;
+  color: var(--ok-text);
+  font-size: 13px;
+}
+
+/* ============================================================================
+   ComfyUI Local Console (Full Dark Cinema Theme)
+   ============================================================================ */
+.cinema-app .comfy-panel {
+  margin: 0 24px 20px;
+}
+
+.cinema-app .comfy-panel > details {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+
+.cinema-app .comfy-summary {
+  background: var(--bg-elevated);
+  padding: 16px 18px;
+}
+
+.cinema-app .comfy-panel details[open] > .comfy-summary {
+  border-bottom: 1px solid var(--border-default);
+}
+
+.cinema-app .comfy-summary-icon {
+  background: var(--blue-light);
+  color: var(--accent-text);
+}
+
+.cinema-app .comfy-summary-copy strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.cinema-app .comfy-summary-copy small {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.cinema-app .comfy-summary-tag {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-default);
+  color: var(--accent-text);
+  font-size: 11px;
+}
+
+.cinema-app .comfy-content {
+  padding: 18px;
+  gap: 16px;
+}
+
+.cinema-app .comfy-explainer {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  line-height: 1.65;
+  padding: 12px 14px;
+}
+
+.cinema-app .comfy-explainer svg {
+  color: var(--accent-text);
+}
+
+.cinema-app .comfy-file-input {
+  border: 1px dashed var(--border-strong);
+  background: var(--bg-input);
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+}
+
+.cinema-app .comfy-file-input svg {
+  color: var(--accent-text);
+}
+
+.cinema-app .comfy-map-heading {
+  color: var(--ink);
+}
+
+.cinema-app .comfy-map-heading strong {
+  font-size: 13px;
+}
+
+.cinema-app .comfy-map-heading span,
+.cinema-app .comfy-hint,
+.cinema-app .comfy-footer-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.cinema-app .comfy-connection {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.cinema-app .comfy-connection.connected {
+  color: var(--ok-text);
+}
+
+.cinema-app .comfy-connection.connected > span {
+  background: var(--color-semantic-success);
+}
+
+.cinema-app .comfy-connection.failed {
+  color: var(--err-text);
+}
+
+.cinema-app .comfy-connection.failed > span {
+  background: #f39ca5;
+}
+
+.cinema-app .comfy-progress {
+  border: 1px solid var(--accent-border);
+  background: var(--blue-light);
+  color: #ffffff;
+  font-size: 12.5px;
+}
+
+.cinema-app .comfy-scene-select .field-label {
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+}
+
+.cinema-app .comfy-results {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.cinema-app .comfy-results-heading h3 {
+  color: var(--ink);
+  font-size: 16px;
+}
+
+.cinema-app .comfy-results-heading p {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.cinema-app .comfy-merge-track {
+  background: var(--bg-panel);
+}
+
+.cinema-app .comfy-merge-track span {
+  background: var(--blue);
+}
+
+.cinema-app .comfy-merged-result {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-default);
+}
+
+.cinema-app .comfy-merged-result strong {
+  color: var(--ink);
+  font-size: 13.5px;
+}
+
+.cinema-app .comfy-merged-result span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.cinema-app .comfy-output-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-default);
+}
+
+.cinema-app .comfy-output-title > span:first-child {
+  color: var(--accent-text);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cinema-app .comfy-output-title strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.cinema-app .comfy-job-state {
+  background: var(--bg-elevated);
+  color: var(--ink-secondary);
+  font-size: 10.5px;
+  padding: 4px 8px;
+}
+
+.cinema-app .comfy-job-state.done {
+  background: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.cinema-app .comfy-job-state.error {
+  background: var(--err-bg);
+  color: var(--err-text);
+}
+
+.cinema-app .comfy-job-state.running,
+.cinema-app .comfy-job-state.queued {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.cinema-app .comfy-output-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.cinema-app .comfy-output-error {
+  color: var(--err-text);
+  font-size: 12px;
+}
+
+.cinema-app .comfy-artifact a {
+  color: var(--accent-text);
+  font-size: 11.5px;
+}
+
+.cinema-app .comfy-output-foot {
+  border-top-color: var(--border-subtle);
+}
+
+.cinema-app .comfy-output-foot span {
+  color: var(--muted);
+  font-size: 11px;
+  font-family: var(--font-mono);
+}
+
+/* ============================================================================
+   Footer & Modals (Settings & Project Library)
+   ============================================================================ */
+.cinema-app .page-footer {
+  background: transparent;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 28px;
+  padding: 20px 4px 8px;
+}
+
+.cinema-app .page-footer span:first-child {
+  color: var(--ink-secondary);
+}
+
+.cinema-app .page-footer button {
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cinema-app .modal-backdrop {
+  background: rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(8px);
+}
+
+.cinema-app .modal-card {
+  background: var(--color-surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  color: var(--ink);
+  box-shadow: var(--edge-highlight), 0 24px 72px rgba(0, 0, 0, 0.72);
+  width: min(100%, 520px);
+}
+
+.cinema-app .library-modal {
+  width: min(100%, 620px);
+}
+
+.cinema-app .settings-modal {
+  width: min(100%, 680px);
+  max-height: min(92vh, 840px);
+}
+
+.cinema-app .modal-icon {
+  background: var(--color-surface-2);
+  border: 1px solid var(--border-subtle);
+  color: var(--color-brand-secure);
+  border-radius: var(--radius-md);
+}
+
+.cinema-app .modal-card h2 {
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.4px;
+}
+
+.cinema-app .modal-description {
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.cinema-app .privacy-note {
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-text);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.cinema-app .modal-help {
+  border-top-color: var(--border-subtle);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.cinema-app .modal-help a {
+  color: var(--accent-text);
+}
+
+.cinema-app .settings-model-actions {
+  margin-top: 10px;
+  margin-bottom: 4px;
+}
+
+.cinema-app .gemini-test-result {
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.cinema-app .gemini-test-result.success {
+  border-color: var(--ok-border);
+  background: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.cinema-app .gemini-test-result.error {
+  border-color: var(--err-border);
+  background: var(--err-bg);
+  color: var(--err-text);
+}
+
+.cinema-app .footer-model-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cinema-app .inline-model-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.cinema-app .inline-model-select {
+  width: auto !important;
+  min-width: 220px;
+  max-width: 310px;
+  padding: 6px 10px !important;
+  font-size: 12.5px !important;
+  min-height: 32px !important;
+}
+
+.cinema-app .quick-prompt-models {
+  margin-top: 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.cinema-app .quick-prompt-models-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cinema-app .quick-prompt-models-head strong {
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.cinema-app .quick-prompt-models-head span {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.cinema-app .quick-prompt-models-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .cinema-app .quick-prompt-models-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cinema-app .quick-model-card {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.cinema-app .quick-model-card:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
+}
+
+.cinema-app .quick-model-card.chosen {
+  border-color: var(--color-primary);
+  background: var(--color-surface-3);
+}
+
+.cinema-app .quick-model-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.cinema-app .quick-model-top strong {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.cinema-app .quick-model-badge {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ok-text);
+  background: var(--ok-bg);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+
+.cinema-app .quick-model-card small {
+  color: var(--muted);
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.cinema-app .quick-model-card > span {
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.cinema-app .model-scan-progress {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.cinema-app .gemini-model-check-item {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  color: var(--ink-secondary);
+}
+
+.cinema-app .gemini-model-check-item.ready {
+  border-color: var(--ok-border);
+  background: var(--ok-bg);
+}
+
+.cinema-app .gemini-model-check-item.quota {
+  border-color: var(--warn-border);
+  background: var(--warn-bg);
+}
+
+.cinema-app .gemini-model-check-item.unavailable,
+.cinema-app .gemini-model-check-item.error,
+.cinema-app .gemini-model-check-item.key-error {
+  border-color: var(--err-border);
+  background: var(--err-bg);
+}
+
+.cinema-app .model-check-icon {
+  color: var(--muted);
+}
+
+.cinema-app .gemini-model-check-item.ready .model-check-icon {
+  color: var(--ok-text);
+}
+
+.cinema-app .model-check-copy strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.cinema-app .model-check-copy small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.cinema-app .model-check-copy p {
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+
+.cinema-app .model-check-badge {
+  background: var(--bg-elevated);
+  color: var(--ink-secondary);
+  font-size: 10.5px;
+  padding: 4px 7px;
+}
+
+.cinema-app .gemini-model-check-item.ready .model-check-badge {
+  background: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.cinema-app .gemini-model-check-item.quota .model-check-badge {
+  background: var(--color-surface-3);
+  color: var(--ink-secondary);
+}
+
+.cinema-app .empty-library-modal {
+  border: 1px dashed var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--muted);
+}
+
+.cinema-app .empty-library-modal svg {
+  color: var(--accent-text);
+}
+
+.cinema-app .empty-library-modal strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.cinema-app .empty-library-modal span {
+  font-size: 12.5px;
+}
+
+.cinema-app .library-project {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+}
+
+.cinema-app .library-project:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
+}
+
+.cinema-app .library-project-icon {
+  background: var(--blue-light);
+  color: var(--accent-text);
+}
+
+.cinema-app .library-project-main strong {
+  color: var(--ink);
+  font-size: 13.5px;
+}
+
+.cinema-app .library-project-main span {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.cinema-app .danger-icon:hover {
+  color: var(--err-text) !important;
+  border-color: var(--err-border) !important;
+  background: var(--err-bg) !important;
+}
+
+/* ============================================================================
+   Responsive Breakpoints
+   ============================================================================ */
+@media (max-width: 1260px) {
+  .cinema-content {
+    padding: 20px 22px 44px;
+  }
+
+  .cinema-nav-actions button {
+    padding: 8px 11px;
+  }
+
+  .cinema-app .studio-storyboard-workspace {
+    grid-template-columns: minmax(0, 1fr) 310px;
+  }
+
+  .cinema-app .style-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1050px) {
+  .cinema-heading {
+    display: block;
+  }
+
+  .cinema-heading-stats {
+    justify-content: flex-start;
+    margin-top: 14px;
+  }
+
+  .cinema-app .studio-storyboard-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .cinema-app .studio-inspector {
+    position: static;
+    order: 2;
+  }
+
+  .cinema-app .studio-scene-cover {
+    height: clamp(240px, 46vw, 420px);
+  }
+
+  .cinema-app .v2-focused-scene,
+  .cinema-app .v2-assets-workspace,
+  .cinema-app .script-reference-workspace,
+  .cinema-app .script-review-workspace,
+  .cinema-app .shot-workspace-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .cinema-app .v2-assets-list,
+  .cinema-app .v2-scene-list,
+  .cinema-app .script-reference-list,
+  .cinema-app .script-inventory-scene-list {
+    flex-direction: row;
+    max-height: none;
+    overflow-x: auto;
+  }
+
+  .cinema-app .v2-assets-list button,
+  .cinema-app .v2-scene-list button,
+  .cinema-app .script-reference-list button,
+  .cinema-app .script-inventory-scene-list button {
+    flex: 0 0 180px;
+  }
+
+  .cinema-app .v2-asset-editor {
+    grid-column: 1;
+  }
+
+  .cinema-app .shot-scene-nav {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .cinema-app .shot-scene-nav-heading {
+    display: none;
+  }
+
+  .cinema-app .shot-scene-nav-item {
+    width: 170px;
+    min-width: 170px;
+    margin-top: 0 !important;
+  }
+}
+
+@media (max-width: 740px) {
+  .cinema-header {
+    height: 56px;
+    padding: 0 14px;
+    gap: 8px;
+  }
+
+  .cinema-brand-icon {
+    width: 36px;
+    height: 36px;
+  }
+
+  .cinema-brand strong {
+    font-size: 13px;
+  }
+
+  .cinema-brand small {
+    display: none;
+  }
+
+  .cinema-current-project,
+  .cinema-header-sep,
+  .cinema-header-divider,
+  .cinema-ai,
+  .cinema-header-end .cinema-icon-action {
+    display: none;
+  }
+
+  .cinema-save {
+    font-size: 0;
+    padding: 0 10px;
+  }
+
+  .cinema-save svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .cinema-mobile-toggle {
+    display: grid;
+    place-items: center;
+  }
+
+  .cinema-content {
+    padding: 16px 12px 36px;
+  }
+
+  .cinema-heading {
+    padding: 6px 2px 16px;
+  }
+
+  .cinema-heading h1 {
+    font-size: 24px;
+  }
+
+  .cinema-heading p {
+    font-size: 12.5px;
+  }
+
+  .cinema-navigation {
+    display: block;
+    padding: 6px;
+    margin-bottom: 14px;
+  }
+
+  .cinema-nav-tab {
+    min-height: 40px;
+    font-size: 12px;
+    padding: 8px 11px;
+  }
+
+  .cinema-nav-actions {
+    border-left: 0;
+    border-top: 1px solid var(--border-subtle);
+    padding: 8px 2px 2px;
+    margin-top: 6px;
+    justify-content: flex-end;
+  }
+
+  .cinema-app .section-heading,
+  .cinema-app .form-content,
+  .cinema-app .studio-stage-head,
+  .cinema-app .script-stage,
+  .cinema-app .v2-export-workspace,
+  .cinema-app .v2-project-bible {
+    padding: 16px;
+  }
+
+  .cinema-app .style-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cinema-app .concept-grid,
+  .cinema-app .script-reference-workspace,
+  .cinema-app .script-review-workspace,
+  .cinema-app .v2-focused-scene,
+  .cinema-app .v2-assets-workspace {
+    padding: 14px;
+    gap: 12px;
+    grid-template-columns: 1fr;
+  }
+
+  .cinema-app .studio-sequence-header,
+  .cinema-app .studio-sequence-strip,
+  .cinema-app .studio-storyboard-workspace,
+  .cinema-app .end-actions {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .cinema-app .cinema-story-bible,
+  .cinema-app .workspace-advanced,
+  .cinema-app .comfy-panel,
+  .cinema-app .studio-next-step,
+  .cinema-app .shot-workflow-note {
+    margin-left: 14px;
+    margin-right: 14px;
+  }
+
+  .cinema-app .studio-next-step {
+    display: block;
+    padding: 16px;
+  }
+
+  .cinema-app .studio-next-step button {
+    margin-top: 14px;
+    width: 100%;
+  }
+
+  .cinema-app .script-studio-tabs,
+  .cinema-app .v2-tabs {
+    top: 56px;
+    padding: 8px 14px;
+  }
+
+  .cinema-app .scene-card-head {
+    flex-wrap: wrap;
+  }
+
+  .cinema-app .page-footer {
+    padding: 16px 4px;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+}
+
+.cinema-app .flow-tool-drawer {
+  width: 100%;
+  border-color: var(--border-default);
+  background: var(--bg-surface);
+}
+
+.cinema-app .flow-tool-drawer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px 14px;
+}
+
+.cinema-app .flow-tool-steps {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.cinema-app .flow-tool-steps code {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+@media (max-width: 820px) {
+  .cinema-subbar-inner {
+    flex-wrap: wrap;
+    padding: 4px 14px;
+  }
+
+  .cinema-subbar-meta {
+    display: none;
+  }
+
+  .cinema-nav-actions {
+    width: 100%;
+    padding-left: 0;
+    border-left: 0;
+    padding-bottom: 6px;
+    overflow-x: auto;
+  }
+
+  .cinema-app .style-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.cinema-app .broll-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cinema-app .broll-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 6px 2px 2px;
+}
+
+.cinema-app .broll-head-copy {
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.cinema-app .broll-head-actions {
+  padding: 0;
+  margin: 0;
+}
+
+.cinema-app .broll-head h3 {
+  margin: 0 0 3px;
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.cinema-app .broll-head p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.cinema-app .broll-empty-state {
+  margin: 4px 0 8px;
+  padding: 24px;
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.cinema-app .broll-empty-state strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.cinema-app .broll-empty-state p {
+  margin: 0 0 6px;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  max-width: 64ch;
+}
+
+.cinema-app .broll-purpose-line {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.cinema-app .broll-purpose-line strong {
+  color: var(--ink);
+}
+
+.cinema-app .scene-prompt-refs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cinema-app .scene-broll-jump {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cinema-app .broll-drawer {
+  margin-top: 14px;
+}
+
+/* ============================================================================
+   UI De-Clutter & Streamlined Hierarchy Refinements
+   ============================================================================ */
+
+/* Paired 2-column grid (fixes BRollPanel, ScreenplayStudio Tab 3, BurmeseDraftEditor, ShotBreakdownStudio) */
+.cinema-app .form-grid {
+  display: grid;
+  gap: 14px;
+}
+
+.cinema-app .two-columns {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.cinema-app .three-columns {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.cinema-app .four-columns {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+/* Override overly tall line-height and heading padding inherited from styles.css */
+.cinema-app .screenplay-studio .primary-button,
+.cinema-app .screenplay-studio .secondary-button,
+.cinema-app .generate-button {
+  line-height: 1.45;
+  white-space: normal;
+}
+
+.cinema-app .screenplay-studio .scene-card h3 {
+  padding: 0;
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+
+.cinema-app .screenplay-studio fieldset label {
+  line-height: 1.5;
+}
+
+/* Step 1: Clean aligned Production Preset Bar */
+.cinema-app .preset-bar {
+  display: grid;
+  grid-template-columns: minmax(190px, 1.1fr) minmax(240px, 1.5fr) minmax(170px, 0.9fr);
+  gap: 12px;
+  align-items: end;
+  padding-bottom: 18px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.cinema-app .preset-bar .field {
+  margin-bottom: 0;
+}
+
+.cinema-app .preset-bar-save {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.cinema-app .preset-bar-delete {
+  width: 100%;
+}
+
+/* Step 2: Concept hook excerpt & Tab 3 summary bar */
+.cinema-app .concept-excerpt {
+  margin: 2px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cinema-app .script-review-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  background: var(--color-surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+
+.cinema-app .script-review-summary-row strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+/* Step 3: Burmese Draft Export Header & Clean Secondary Drawer */
+.cinema-app .draft-export-bar {
+  padding: 22px 24px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.cinema-app .draft-export-header-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.cinema-app .draft-export-bar-copy h2 {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.4px;
+  line-height: 1.25;
+}
+
+.cinema-app .draft-export-bar-copy p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.65;
+  max-width: 72ch;
+}
+
+.cinema-app .draft-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cinema-app .draft-status-badge.ready {
+  border-color: var(--ok-border);
+  background: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.cinema-app .draft-status-badge.stale {
+  border-color: var(--warn-border);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.cinema-app .draft-primary-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.cinema-app .draft-secondary-drawer {
+  margin-top: 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  overflow: hidden;
+}
+
+.cinema-app .draft-secondary-drawer > summary {
+  padding: 10px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  background: var(--bg-elevated);
+  border-bottom: 1px solid transparent;
+}
+
+.cinema-app .draft-secondary-drawer[open] > summary {
+  color: var(--ink);
+  border-bottom-color: var(--border-subtle);
+}
+
+.cinema-app .draft-secondary-body {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cinema-app .draft-secondary-body .workflow-toolbar {
+  padding: 0;
+}
+
+.cinema-app .v2-scene-list button.is-locked small {
+  color: var(--accent-text);
+}
+
+/* Flatten heavy nested borders on Continuity Bridge inside Scene cards */
+.cinema-app .scene-bridge-panel,
+.cinema-app .scene-card > .scene-bridge-panel {
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.cinema-app .scene-bridge-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+}
+
+/* Step 4: Shot Breakdown non-collapsible quick header replacing redundant open <details> */
+.cinema-app .shot-list-section {
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.cinema-app .shot-list-heading {
+  padding: 13px 20px 10px;
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.cinema-app .shot-edit-details > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ============================================================================
+   Live Working Status Banner, Header Activity Badge & Spinners
+   ============================================================================ */
+@keyframes cinema-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes cinema-working-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.cinema-app .spinning {
+  animation: cinema-spin 0.9s linear infinite;
+  flex-shrink: 0;
+}
+
+.cinema-working-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--color-surface-2);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cinema-app .working-alert {
+  position: sticky;
+  top: 64px;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  background: rgba(15, 16, 17, 0.96);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--edge-highlight), 0 12px 30px rgba(0, 0, 0, 0.55);
+  color: var(--ink);
+  padding: 14px 16px;
+}
+
+.cinema-app .working-alert-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.cinema-app .working-alert-spinner {
+  color: var(--accent-text);
+  flex-shrink: 0;
+}
+
+.cinema-app .working-alert-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cinema-app .working-alert-copy strong {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.cinema-app .working-alert-copy span {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.cinema-app .working-alert-timer {
+  flex-shrink: 0;
+  padding: 4px 9px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.cinema-app .working-progress-track {
+  position: relative;
+  width: 100%;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--color-surface-3);
+  overflow: hidden;
+}
+
+.cinema-app .working-progress-bar {
+  width: 38%;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--color-primary), var(--color-primary-hover), transparent);
+  animation: cinema-working-sweep 1.5s ease-in-out infinite;
+}
+
+@media (max-width: 900px) {
+  .cinema-app .preset-bar {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+  }
+
+  .cinema-app .four-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 740px) {
+  .cinema-app .two-columns,
+  .cinema-app .three-columns,
+  .cinema-app .four-columns {
+    grid-template-columns: 1fr;
+  }
+
+  .cinema-app .preset-bar-save {
+    grid-template-columns: 1fr;
+  }
+
+  .cinema-app .draft-export-bar {
+    padding: 16px;
+  }
+
+  .cinema-working-badge {
+    padding: 0 8px;
+    font-size: 11px;
+  }
+
+  .cinema-app .working-alert-row {
+    align-items: flex-start;
+  }
+}
+
+/* ============================================================================
+   Flow Production Checklist Progress Bar, Done ✓ Toggle, & Copy & Next
+   ============================================================================ */
+.cinema-app .flow-progress-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--color-surface-1);
+}
+
+.cinema-app .flow-progress-bar.all-done {
+  border-color: rgba(39, 166, 68, 0.45);
+  background: rgba(39, 166, 68, 0.06);
+}
+
+.cinema-app .flow-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cinema-app .flow-progress-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.cinema-app .flow-progress-icon {
+  color: var(--ink-subtle);
+}
+
+.cinema-app .flow-progress-icon.done {
+  color: #27a644;
+}
+
+.cinema-app .flow-progress-total {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.cinema-app .flow-progress-counts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cinema-app .flow-progress-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--color-surface-2);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.cinema-app .flow-progress-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.cinema-app .flow-progress-chip strong {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.cinema-app .flow-progress-chip.done {
+  border-color: rgba(39, 166, 68, 0.45);
+  background: rgba(39, 166, 68, 0.12);
+  color: #7ee29a;
+}
+
+.cinema-app .flow-progress-chip.done strong {
+  color: #a6f0b9;
+}
+
+.cinema-app .flow-progress-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-subtle);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+
+.cinema-app .flow-progress-reset:hover {
+  color: var(--ink);
+  border-color: var(--border-subtle);
+  background: var(--color-surface-2);
+}
+
+.cinema-app .flow-progress-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-surface-3);
+  overflow: hidden;
+}
+
+.cinema-app .flow-progress-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: #27a644;
+  transition: width 220ms ease;
+}
+
+.cinema-app .flow-done-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--color-surface-2);
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.cinema-app .flow-done-toggle:hover:not(:disabled) {
+  border-color: rgba(39, 166, 68, 0.55);
+  color: var(--ink);
+  background: rgba(39, 166, 68, 0.08);
+}
+
+.cinema-app .flow-done-toggle.done {
+  border-color: rgba(39, 166, 68, 0.65);
+  background: rgba(39, 166, 68, 0.16);
+  color: #8ce9a5;
+}
+
+.cinema-app .flow-done-toggle.done:hover:not(:disabled) {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.1);
+  color: #fca5a5;
+}
+
+.cinema-app .scene-number.done {
+  border-color: rgba(39, 166, 68, 0.55);
+  background: rgba(39, 166, 68, 0.14);
+  color: #8ce9a5;
+}
+
+.cinema-app .studio-sequence-item.done {
+  border-color: rgba(39, 166, 68, 0.42);
+}
+
+.cinema-app .studio-sequence-item.done.selected {
+  border-color: #27a644;
+}
+
+.cinema-app .studio-sequence-item-num {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cinema-app .studio-sequence-done-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  background: rgba(39, 166, 68, 0.22);
+  color: #8ce9a5;
+}
+
+.cinema-app .v2-scene-list button.done,
+.cinema-app .v2-assets-list button.done {
+  border-color: rgba(39, 166, 68, 0.45);
+}
+
+.cinema-app .v2-scene-list button.done small,
+.cinema-app .v2-assets-list button.done strong {
+  color: #8ce9a5;
+}
+
+.cinema-app .scene-card-pagination-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.cinema-app .draft-scene-pagination {
+  padding: 12px 16px 14px;
+}
+
+.cinema-app .ref-item-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-panel);
+}
+
+.cinema-app .ref-item-card.ref-done-item {
+  border-color: rgba(39, 166, 68, 0.42);
+  background: rgba(39, 166, 68, 0.04);
+}
+
+.cinema-app .ref-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cinema-app .ref-item-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cinema-app .ref-item-meta strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cinema-app .ref-item-card.ref-done-item .ref-item-meta strong {
+  color: #8ce9a5;
+}
+
+.cinema-app .ref-item-meta span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.cinema-app .ref-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 0;
+}
+
+.cinema-app .ref-item-actions-top {
+  margin-top: 0;
+  margin-bottom: 10px;
+  justify-content: space-between;
+}
+
+.cinema-app .ref-done-item > summary {
+  color: #8ce9a5;
+}
+
+@media (max-width: 740px) {
+  .cinema-app .scene-card-pagination {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .cinema-app .scene-card-pagination-actions {
+    order: -1;
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+/* ============================================================================
+   AI Cancel Button, Quick Templates, 1-Click Undo, Delete Confirm & Copy Toast
+   ============================================================================ */
+.cinema-app .working-cancel-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 5px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(239, 68, 68, 0.42);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.cinema-app .working-cancel-btn:hover {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(239, 68, 68, 0.72);
+  color: #fee2e2;
+}
+
+.cinema-app .quick-template-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  margin-bottom: 18px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--color-surface-1);
+}
+
+.cinema-app .quick-template-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cinema-app .quick-template-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-text);
+  letter-spacing: 0.01em;
+}
+
+.cinema-app .quick-template-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cinema-app .quick-template-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 11px;
+  text-align: left;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--color-surface-2);
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, transform 120ms ease;
+}
+
+.cinema-app .quick-template-card:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  background: var(--color-surface-3);
+  transform: translateY(-1px);
+}
+
+.cinema-app .quick-template-card.chosen {
+  border-color: var(--color-primary);
+  background: var(--color-surface-3);
+  box-shadow: var(--edge-highlight), 0 0 0 1px var(--color-primary);
+}
+
+.cinema-app .quick-template-card:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cinema-app .quick-template-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+}
+
+.cinema-app .quick-template-top strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.cinema-app .quick-template-badge {
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+  color: var(--accent-text);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.cinema-app .quick-template-card small {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.cinema-app .danger-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 13px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  background: rgba(239, 68, 68, 0.16);
+  color: #fecaca;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.cinema-app .danger-button:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.28);
+  border-color: #ef4444;
+  color: #ffffff;
+}
+
+.cinema-app .danger-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cinema-app .confirm-delete-modal {
+  width: min(100%, 440px);
+}
+
+.cinema-app .confirm-delete-icon {
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.1);
+}
+
+.cinema-app .library-delete-confirm,
+.cinema-app .broll-delete-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cinema-app .library-delete-confirm .danger-button,
+.cinema-app .library-delete-confirm .quiet-button,
+.cinema-app .broll-delete-confirm .danger-button,
+.cinema-app .broll-delete-confirm .quiet-button {
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.cinema-app .broll-delete-confirm span {
+  font-size: 12.5px;
+  color: #fca5a5;
+  font-weight: 500;
+}
+
+.cinema-app .floating-copy-toast-wrap {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 95;
+  max-width: min(92vw, 540px);
+  pointer-events: none;
+}
+
+.cinema-app .floating-copy-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(39, 166, 68, 0.55);
+  background: rgba(15, 16, 17, 0.96);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--edge-highlight), 0 16px 40px rgba(0, 0, 0, 0.72);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  pointer-events: auto;
+  animation: cinema-toast-in 160ms ease-out;
+}
+
+@keyframes cinema-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cinema-app .floating-copy-toast-icon {
+  color: #8ce9a5;
+  flex-shrink: 0;
+}
+
+.cinema-app .floating-copy-toast-text {
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.cinema-app .floating-copy-toast-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.cinema-app .floating-copy-toast-close:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink);
+}
+
+@media (max-width: 960px) {
+  .cinema-app .quick-template-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .cinema-app .quick-template-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cinema-app .floating-copy-toast-wrap {
+    bottom: 14px;
+    width: calc(100vw - 24px);
+  }
+
+  .cinema-app .floating-copy-toast {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+/* ============================================================================
+   Visual Style Studio (Sub-Styles, Custom Style & Channel Style DNA Lock)
+   ============================================================================ */
+.cinema-app .visual-style-studio {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.cinema-app .visual-style-studio .style-grid {
+  margin-bottom: 0;
+}
+
+.cinema-app .saved-styles-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  background: var(--color-surface-1);
+}
+
+.cinema-app .saved-styles-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.cinema-app .saved-styles-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cinema-app .saved-styles-meta {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.cinema-app .saved-styles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.cinema-app .saved-style-item {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+  overflow: hidden;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.cinema-app .saved-style-item:hover {
+  border-color: var(--border-strong);
+  background: var(--color-surface-2);
+}
+
+.cinema-app .saved-style-item.chosen {
+  border-color: var(--color-primary);
+  background: var(--color-surface-2);
+}
+
+.cinema-app .saved-style-apply {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 11px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cinema-app .saved-style-apply strong {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.cinema-app .saved-style-apply span {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.cinema-app .saved-style-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  flex-shrink: 0;
+  border: 0;
+  border-left: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 140ms ease, background 140ms ease;
+}
+
+.cinema-app .saved-style-delete:hover:not(:disabled) {
+  color: var(--err-text);
+  background: var(--err-bg);
+}
+
+.cinema-app .substyle-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  background: var(--color-surface-1);
+}
+
+.cinema-app .substyle-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+
+.cinema-app .substyle-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cinema-app .substyle-title-group strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cinema-app .substyle-title-group small {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.cinema-app .substyle-save-trigger {
+  flex-shrink: 0;
+  min-height: 32px;
+  padding: 5px 11px;
+  font-size: 12.5px;
+}
+
+.cinema-app .substyle-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cinema-app .substyle-option {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding: 11px 30px 11px 13px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  gap: 3px;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.cinema-app .substyle-option:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--color-surface-2);
+}
+
+.cinema-app .substyle-option.chosen {
+  border-color: var(--color-primary);
+  background: var(--color-surface-2);
+  box-shadow: var(--edge-highlight);
+}
+
+.cinema-app .substyle-option-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.cinema-app .substyle-option-hint {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.cinema-app .substyle-check {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  display: grid;
+  place-items: center;
+}
+
+.cinema-app .custom-style-row {
+  padding-top: 2px;
+}
+
+.cinema-app .custom-style-field {
+  margin: 0;
+}
+
+.cinema-app .style-lock-banner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 13px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--accent-border);
+  background: rgba(94, 106, 210, 0.08);
+}
+
+.cinema-app .style-lock-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  color: var(--accent-text);
+}
+
+.cinema-app .style-lock-copy svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.cinema-app .style-lock-copy strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 2px;
+}
+
+.cinema-app .style-lock-copy p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.cinema-app .style-save-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.cinema-app .style-save-inline .input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.cinema-app .storyboard-style-lock-wrap {
+  padding: 12px 24px 0;
+}
+
+.cinema-app .draft-export-bar .style-lock-trigger-row,
+.cinema-app .draft-export-bar .style-lock-popover {
+  margin-top: 10px;
+}
+
+.cinema-app .style-lock-trigger-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cinema-app .style-lock-popover {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  background: var(--color-surface-1);
+}
+
+.cinema-app .style-lock-popover .field {
+  margin: 0;
+}
+
+.cinema-app .style-lock-popover .field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cinema-app .style-lock-popover-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.cinema-app .style-lock-popover-row .input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .cinema-app .substyle-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 650px) {
+  .cinema-app .substyle-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cinema-app .style-lock-banner {
+    flex-direction: column;
+  }
+
+  .cinema-app .storyboard-style-lock-wrap {
+    padding: 10px 14px 0;
+  }
+}
+
+

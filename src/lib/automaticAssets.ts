@@ -5,6 +5,7 @@ import type { ImageAsset, ReferencePlanItem, Storyboard, VideoForm } from "../ty
 import { generateJson } from "./gemini";
 import { generateImage } from "./imageGeneration";
 import { assetHandle, promptWithReferences, putAsset, readAssets, sceneReferences } from "./assetStore";
+import { resolveVisualStyleSummary } from "./visualStyles";
 
 const planSchema = z.object({ assets: z.array(z.object({
   kind: z.enum(["character", "background", "prop"]), title: z.string().min(1).max(200),
@@ -24,7 +25,7 @@ export function validateReferencePlan(value: unknown, board: Storyboard): Refere
 
 export function referenceImagePrompt(item: ReferencePlanItem, form: VideoForm): string {
   if (item.fullPrompt !== undefined) return item.fullPrompt;
-  const style = form.visualStyle === "3D animation" ? "3D Pixar/Disney animation style, warm color palette, high-detail smooth glossy 3D render, expressive skin and hair" : form.visualStyle;
+  const style = resolveVisualStyleSummary(form).englishPromptStyle;
   const requirements = form.referenceNotes ? "User reference requirements: " + form.referenceNotes : "";
   const description = "Subject design: " + item.prompt + "\nUse the description for identity and appearance only; the sheet layout and label rules below take precedence over any older layout or no-label instructions in that description.";
   if (item.kind === "character") return [
@@ -56,10 +57,10 @@ export function referenceImagePrompt(item: ReferencePlanItem, form: VideoForm): 
 }
 
 
-export async function translateAssetDescriptionBilingual(apiKey: string, model: string, source: string): Promise<{ myanmar: string; english: string }> {
+export async function translateAssetDescriptionBilingual(model: string, source: string): Promise<{ myanmar: string; english: string }> {
   const input = source.trim();
   if (!input) return { myanmar: "အသေးစိတ်ဖော်ပြချက် မပေးထားပါ။", english: "No additional description provided." };
-  const raw = await generateJson<unknown>(apiKey, model, [
+  const raw = await generateJson<unknown>(model, [
     "Translate this visual asset description into two equivalent, complete versions. Return JSON only with keys {myanmar:string, english:string}.",
     "myanmar must be fluent natural Burmese written in Myanmar script, not romanized. english must be natural, precise English suitable for an AI image-generation prompt.",
     "Preserve all visual details, colors, clothing, relationships, constraints, and proper names. Do not add, omit, reinterpret, or summarize details. If the source is already in one requested language, keep its meaning unchanged in that language.",
@@ -80,7 +81,7 @@ const visualStyleMyanmar: Record<VideoForm["visualStyle"], string> = {
 
 export function referenceImagePromptMyanmar(item: ReferencePlanItem, form: VideoForm): string {
   if (item.fullPrompt !== undefined) return item.fullPrompt;
-  const style = visualStyleMyanmar[form.visualStyle];
+  const style = resolveVisualStyleSummary(form).myanmarPromptStyle || visualStyleMyanmar[form.visualStyle];
   const requirements = form.referenceNotes ? "အသုံးပြုသူ၏ ထပ်ဆောင်းလိုအပ်ချက်များ: " + form.referenceNotes : "";
   if (item.kind === "character") return [
     "ပညာရေးဆိုင်ရာ ဗီဒီယိုစီးရီးတွင် ထပ်ခါထပ်ခါအသုံးပြုမည့် ဇာတ်ကောင် reference sheet တစ်ခုကို အပြီးသတ်ဖန်တီးပါ။ ပုံအချိုး 16:9 ဖြစ်ရမည်။",
@@ -120,23 +121,23 @@ export function referencePromptPack(board: Storyboard, form: VideoForm): string 
   ).join("\n\n--------------------\n\n");
 }
 
-export async function prepareAutomaticAssets(board: Storyboard, form: VideoForm, projectId: string, apiKey: string, model: string,
-  onBoard: (board: Storyboard) => void, onProgress: (message: string) => void, stopped: () => boolean, promptsOnly = false): Promise<{ board: Storyboard; failed: string[] }> {
+export async function prepareAutomaticAssets(board: Storyboard, form: VideoForm, projectId: string, model: string,
+  onBoard: (board: Storyboard) => void, onProgress: (message: string) => void, stopped: () => boolean, promptsOnly = false, signal?: AbortSignal): Promise<{ board: Storyboard; failed: string[] }> {
   let current = structuredClone(board);
   let plan = current.referencePlan;
   // Prompt planning does not change scene text, locks, or bound images.
   const scenes = promptsOnly ? current.scenes.map((scene) => ({ ...scene, locked: false, assetIds: [] })) : current.scenes.filter((scene) => !scene.locked && !scene.assetIds?.length && !plan?.some((item) => item.sceneIds.includes(scene.id)));
   if (scenes.length) {
     onProgress("Planning recurring characters and locations…");
-    const raw = await generateJson<unknown>(apiKey, model, [
+    const raw = await generateJson<unknown>(model, [
       "Plan reusable character portraits, important product/prop images and background plates for this storyboard. Return JSON only: {assets:[{kind:'character'|'background'|'prop',title,prompt,sceneIds:[exact scene ID]}]}.",
       "Use at most 12 assets total and at most 3 per scene. Only create reusable references that are necessary for consistency. A simple standalone landscape or abstract shot can have no references. Use kind prop for important recurring products/objects; do not create a separate prop for every incidental object. Inspect every scene visualDescription, action and flowPrompt for visible characters, including people, animals and fictional characters. Include a character reference for each distinct visible character even if they appear in only one scene; do not invent people for product-only or landscape shots. Reuse one asset across scenes for the same person/outfit or location. Describe face, hair, clothing, proportions for characters and geography, lighting and fixed props for backgrounds. Image prompts must be standalone English. Return subject design descriptions only, without layout commands or prohibitions on text/grids; the app adds the reference-sheet layout. Give every character a short English-only / Latin-letter name as title. Characters will use one 16:9 sheet containing four turnaround views, four expressions and a yellow/black name label; backgrounds will use a 16:9 four-angle A/B/C/D sheet. Backgrounds: no people.",
       referenceDetailRequirements,
       board.promptLanguage === "my" ? "DRAFT MODE: Write design prompts in Burmese for user review. Keep kind and exact sceneIds unchanged. Character titles are the exception: keep every character title as a short English-only / Latin-letter name. Do not translate other titles to English yet." : "Write design prompts in English.",
       "Preserve the user's reference identities and constraints: " + form.referenceNotes,
       "Existing references must be preserved. Return only missing references or additional scene links for an existing reference, using its exact kind, title and identity. Do not rename or duplicate an existing character. Existing references: " + JSON.stringify(plan || []),
-      JSON.stringify({ topic: form.topic, style: form.visualStyle, visualBible: board.visualBible, scenes }),
-    ].join("\n"), form.referenceImages);
+      JSON.stringify({ topic: form.topic, style: resolveVisualStyleSummary(form).englishPromptStyle, visualStyleDirective: resolveVisualStyleSummary(form).combinedPromptRule, visualBible: board.visualBible, scenes }),
+    ].join("\n"), form.referenceImages, signal);
     const additions = validateReferencePlan(raw, { ...current, scenes });
     plan = structuredClone(plan || []);
     for (const item of additions) {
@@ -150,19 +151,19 @@ export async function prepareAutomaticAssets(board: Storyboard, form: VideoForm,
     if (plan.length > 12) throw new Error("This board already has twelve planned references. Reuse existing assets for additional scenes in Asset Studio.");
     current = { ...current, referencePlan: plan }; onBoard(current);
   }
-  if (promptsOnly) return { board: current, failed: [] };
+  if (promptsOnly || signal?.aborted) return { board: current, failed: [] };
   plan = plan || [];
   const stored = await readAssets();
   const ready = new Set(stored.filter((asset) => asset.projectId === projectId && asset.data).map((asset) => asset.id));
   const failed: string[] = [];
   for (const item of plan) {
-    if (stopped()) break;
+    if (stopped() || signal?.aborted) break;
     if (!current.scenes.some((scene) => !scene.locked && item.sceneIds.includes(scene.id))) continue;
     if (!ready.has(item.id)) {
       onProgress("Creating " + item.kind + ": " + item.title);
       try {
         const prompt = referenceImagePrompt(item, form);
-        const image = await generateImage(apiKey, prompt, item.kind === "prop" ? form.aspectRatio : "16:9", form.referenceImages);
+        const image = await generateImage(prompt, item.kind === "prop" ? form.aspectRatio : "16:9", form.referenceImages);
         await putAsset({ ...image, id: item.id, kind: item.kind, title: item.title, prompt, projectId, createdAt: new Date().toISOString(), useAsReference: false });
         ready.add(item.id);
       } catch (error) { failed.push(item.title + ": " + (error instanceof Error ? error.message : "Image generation failed")); }

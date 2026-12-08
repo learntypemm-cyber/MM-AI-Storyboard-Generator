@@ -1,0 +1,8 @@
+{
+  "name": "MM Storyboard Studio",
+  "description": "Turn a topic into an AI video concept, scene-by-scene storyboard, and Google Flow-ready prompts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

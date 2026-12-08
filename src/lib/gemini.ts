@@ -1,14 +1,169 @@
 import type { ReferenceImage } from "../types";
 
-type GeminiPart = { text?: string; inlineData?: { mimeType: string; data: string } };
-
-export const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash";
+export const RADIUM_MODEL_PREFIX = "radium:";
+export const DEFAULT_RADIUM_MODEL = "radium:clarke-1.0";
+export const OPENROUTER_MODEL_PREFIX = "openrouter:";
+export const DEFAULT_OPENROUTER_MODEL = "openrouter:google/gemini-2.5-flash";
 
 // Previous hardcoded defaults that do not support generateContent on Gemini API endpoints.
 const UNSUPPORTED_DEFAULT_MODELS = new Set(["gemini-3.8-flash"]);
 
 const DEPRECATED_MODEL_PATTERN = /^gemini-(?:1\.|2\.0)/i;
+const RETIRED_MODEL_PATTERN = /^gemini-(?:1\.|2\.0|2\.5)/i;
 const PREVIEW_MODEL_PATTERN = /(preview|experimental|exp)/i;
+const PAID_ONLY_TEXT_MODELS = new Set(["gemini-4-argon", "gemini-4-carbon", "gemini-4-neon"]);
+const BARE_RADIUM_MODEL_PATTERN = /^(?:hal|clarke|tycho)-[a-z0-9._-]+$/i;
+const OPENROUTER_MODEL_ID_PATTERN = /^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*(?::[a-z0-9._-]+)?$/;
+
+export type GeminiModelOption = { id: string; displayName: string; provider?: "gemini" | "radium" | "openrouter" };
+export type PromptModelPreset = GeminiModelOption & {
+  badgeEn: string;
+  badgeMy: string;
+  noteEn: string;
+  noteMy: string;
+};
+
+export const PROMPT_MODEL_PRESETS: readonly PromptModelPreset[] = [
+  {
+    id: DEFAULT_GEMINI_MODEL,
+    displayName: "Gemini 3.5 Flash",
+    badgeEn: "Default · Fast & Quality",
+    badgeMy: "Default · မြန်ဆန် + ကောင်း",
+    noteEn: "Fast, reliable structured JSON prompts & Burmese scripts",
+    noteMy: "အမြန်ဆန်ဆုံးနဲ့ အတည်ငြိမ်ဆုံး Prompt / မြန်မာဇာတ်ညွှန်းထုတ်ပေးနိုင်",
+  },
+  {
+    id: "gemini-3.5-flash-lite",
+    displayName: "Gemini 3.5 Flash Lite",
+    badgeEn: "Ready · Fastest",
+    badgeMy: "အသင့် · အမြန်ဆုံး",
+    noteEn: "Ultra-fast prompt generation & quick scene edits",
+    noteMy: "အမြန်ဆုံး Prompt ထုတ်ဖို့နဲ့ ပြန်ပြင်ဖို့ သင့်တော်",
+  },
+  {
+    id: "gemini-3.1-flash-lite",
+    displayName: "Gemini 3.1 Flash Lite",
+    badgeEn: "Ready · Lite",
+    badgeMy: "အသင့် · မြန်ဆန်",
+    noteEn: "Low latency backup for rapid drafts & translations",
+    noteMy: "မြန်မြန်အဖြေထုတ်ပေးပြီး ဘာသာပြန်/မူကြမ်းအတွက် ကောင်း",
+  },
+  {
+    id: "gemini-3.6-flash",
+    displayName: "Gemini 3.6 Flash",
+    badgeEn: "Flash",
+    badgeMy: "Flash",
+    noteEn: "Alternative Flash model for prompt packages",
+    noteMy: "Prompt package ထုတ်ဖို့ နောက်ထပ် Flash model",
+  },
+  {
+    id: "gemini-4-hydrogen",
+    displayName: "Gemini 4 Hydrogen",
+    badgeEn: "Deep · Slower",
+    badgeMy: "နက်နဲ · ကြာနိုင်",
+    noteEn: "Creative depth, but slower and may auto-fallback under load",
+    noteMy: "အသေးစိတ်ကောင်းသော်လည်း ကြာနိုင်/busy ဖြစ်နိုင် (ကြာလျှင် Flash သို့ အလိုအလျောက် ပြောင်းပေး)",
+  },
+] as const;
+
+export const RADIUM_MODEL_PRESETS: readonly PromptModelPreset[] = [
+  {
+    id: "radium:clarke-1.0",
+    displayName: "Radium Clarke 1.0",
+    provider: "radium",
+    badgeEn: "Radium · Balanced",
+    badgeMy: "Radium · မျှတ",
+    noteEn: "Balanced production speed and quality via Radium API",
+    noteMy: "Radium API နဲ့ မြန်ဆန်ပြီး Prompt အရည်အသွေးမျှတ",
+  },
+  {
+    id: "radium:hal-2.0",
+    displayName: "Radium Hal 2.0",
+    provider: "radium",
+    badgeEn: "Radium · Reasoning",
+    badgeMy: "Radium · အရည်အသွေးမြင့်",
+    noteEn: "Deepest Radium reasoning for complex scripts & direction",
+    noteMy: "ဇာတ်ညွှန်းရှုပ်ထွေးမှုနဲ့ Director prompt အတွက် အဆင့်မြင့် Radium model",
+  },
+  {
+    id: "radium:tycho-1.0",
+    displayName: "Radium Tycho 1.0",
+    provider: "radium",
+    badgeEn: "Radium · Fast",
+    badgeMy: "Radium · မြန်ဆန်",
+    noteEn: "High-speed Radium model for quick drafts & translations",
+    noteMy: "အမြန်ဆုံး မူကြမ်းနဲ့ ဘာသာပြန်ထုတ်ဖို့ Radium model",
+  },
+] as const;
+
+export const OPENROUTER_MODEL_PRESETS: readonly PromptModelPreset[] = [
+  {
+    id: DEFAULT_OPENROUTER_MODEL,
+    displayName: "OpenRouter · Gemini 2.5 Flash",
+    provider: "openrouter",
+    badgeEn: "OpenRouter · Fast",
+    badgeMy: "OpenRouter · မြန်",
+    noteEn: "Fast multimodal JSON prompts & reference images via OpenRouter",
+    noteMy: "OpenRouter နဲ့ မြန်ဆန်ပြီး JSON prompt + reference ပုံပါ တွဲသုံးနိုင်",
+  },
+  {
+    id: "openrouter:openai/gpt-4o-mini",
+    displayName: "OpenRouter · GPT-4o Mini",
+    provider: "openrouter",
+    badgeEn: "OpenRouter · JSON",
+    badgeMy: "OpenRouter · JSON",
+    noteEn: "Fast structured JSON prompts & reference image analysis",
+    noteMy: "JSON format တည်ငြိမ်ပြီး reference ပုံများနဲ့ မြန်ဆန်စွာ ထုတ်ပေးနိုင်",
+  },
+  {
+    id: "openrouter:anthropic/claude-sonnet-4",
+    displayName: "OpenRouter · Claude Sonnet 4",
+    provider: "openrouter",
+    badgeEn: "OpenRouter · Story",
+    badgeMy: "OpenRouter · ဇာတ်ညွှန်း",
+    noteEn: "Strong natural Burmese storytelling and director detail",
+    noteMy: "မြန်မာဇာတ်ညွှန်း စာသားသဘာဝကျပြီး အသေးစိတ်ကောင်း",
+  },
+  {
+    id: "openrouter:deepseek/deepseek-chat-v3-0324",
+    displayName: "OpenRouter · DeepSeek V3",
+    provider: "openrouter",
+    badgeEn: "OpenRouter · Value",
+    badgeMy: "OpenRouter · သက်သာ",
+    noteEn: "Cost-effective text scripting and JSON prompt drafting",
+    noteMy: "စျေးသက်သာပြီး ဇာတ်ညွှန်းနဲ့ Prompt မူကြမ်းအတွက် သင့်တော်",
+  },
+] as const;
+
+const PREFERRED_PROMPT_MODELS = [
+  ...PROMPT_MODEL_PRESETS.map((item) => item.id),
+  "gemini-3.7-flash",
+  ...RADIUM_MODEL_PRESETS.map((item) => item.id),
+  ...OPENROUTER_MODEL_PRESETS.map((item) => item.id),
+] as const;
+
+export function isRadiumModelId(modelId: string): boolean {
+  const clean = modelId.trim().toLowerCase();
+  return clean.startsWith(RADIUM_MODEL_PREFIX) || BARE_RADIUM_MODEL_PATTERN.test(clean);
+}
+
+export function isOpenRouterModelId(modelId: string): boolean {
+  return modelId.trim().toLowerCase().startsWith(OPENROUTER_MODEL_PREFIX);
+}
+
+export function isPaidOnlyGeminiModel(modelId: string): boolean {
+  return PAID_ONLY_TEXT_MODELS.has(modelId.trim().toLowerCase());
+}
+
+export type GeminiModelCheckStatus = "ready" | "quota" | "unavailable" | "key-error" | "error";
+export type GeminiModelCheck = {
+  modelId: string;
+  displayName: string;
+  status: GeminiModelCheckStatus;
+  message: string;
+  durationMs: number;
+};
 
 export function resolveStoredGeminiModel(value: string | null | undefined): string {
   const trimmed = value?.trim() ?? "";
@@ -20,28 +175,59 @@ export function resolveStoredGeminiModel(value: string | null | undefined): stri
 
 export function pickRecommendedGeminiModel(options: GeminiModelOption[]): GeminiModelOption | undefined {
   if (!options.length) return undefined;
-  const active = options.filter((item) => !DEPRECATED_MODEL_PATTERN.test(item.id));
+  const nonRetired = options.filter((item) => item.provider === "openrouter" || !RETIRED_MODEL_PATTERN.test(item.id));
+  const active = nonRetired.length
+    ? nonRetired
+    : options.filter((item) => !DEPRECATED_MODEL_PATTERN.test(item.id));
   const pool = active.length ? active : options;
-  return pool.find((item) => item.id === DEFAULT_GEMINI_MODEL)
-    || pool.find((item) => /flash/i.test(item.id) && !PREVIEW_MODEL_PATTERN.test(item.id))
-    || pool.find((item) => /flash/i.test(item.id))
-    || pool.find((item) => !PREVIEW_MODEL_PATTERN.test(item.id))
-    || pool[0];
+  const freePool = pool.filter((item) => !PAID_ONLY_TEXT_MODELS.has(item.id));
+  const candidates = freePool.length ? freePool : pool;
+  for (const preferredId of PREFERRED_PROMPT_MODELS) {
+    const match = candidates.find((item) => item.id === preferredId);
+    if (match) return match;
+  }
+  return candidates.find((item) => /flash/i.test(item.id) && !PREVIEW_MODEL_PATTERN.test(item.id))
+    || candidates.find((item) => /flash/i.test(item.id))
+    || candidates.find((item) => !PREVIEW_MODEL_PATTERN.test(item.id))
+    || candidates[0];
 }
 
 export function normalizeGeminiModelName(value: string): string {
   let model = value.trim();
   if (!model) model = DEFAULT_GEMINI_MODEL;
 
-  // Accept an API model ID, models/<id>, or a full Gemini API URL.
-  const cleanInput = model.split("?")[0].split("#")[0];
+  const cleanInput = model.split("?")[0].split("#")[0].trim();
   const lowerInput = cleanInput.toLowerCase();
+  if (lowerInput.startsWith(RADIUM_MODEL_PREFIX) || BARE_RADIUM_MODEL_PATTERN.test(lowerInput)) {
+    const rawRadium = lowerInput.startsWith(RADIUM_MODEL_PREFIX)
+      ? cleanInput.slice(RADIUM_MODEL_PREFIX.length).trim().toLowerCase().replace(/\s+/g, "-")
+      : lowerInput;
+    if (!rawRadium || rawRadium.includes("..") || rawRadium.includes("//") || !/^[a-z0-9][a-z0-9._/-]*$/.test(rawRadium)) {
+      throw new Error('Invalid Radium model name. Use an ID such as "' + DEFAULT_RADIUM_MODEL + '".');
+    }
+    return RADIUM_MODEL_PREFIX + rawRadium;
+  }
+
+  if (lowerInput.startsWith(OPENROUTER_MODEL_PREFIX)) {
+    const rawOpenRouter = cleanInput.slice(OPENROUTER_MODEL_PREFIX.length).trim().toLowerCase().replace(/\s+/g, "-");
+    if (
+      !rawOpenRouter
+      || rawOpenRouter.includes("..")
+      || rawOpenRouter.includes("//")
+      || !OPENROUTER_MODEL_ID_PATTERN.test(rawOpenRouter)
+    ) {
+      throw new Error('Invalid OpenRouter model name. Use an ID such as "' + DEFAULT_OPENROUTER_MODEL + '".');
+    }
+    return OPENROUTER_MODEL_PREFIX + rawOpenRouter;
+  }
+
+  // Accept an API model ID, models/<id>, or a full Gemini API URL.
   const marker = "models/";
   const markerIndex = lowerInput.lastIndexOf(marker);
   if (markerIndex >= 0) {
     model = cleanInput.slice(markerIndex + marker.length);
   } else if (cleanInput.includes("/")) {
-    throw new Error('Invalid Gemini model name. Enter an API model ID such as "' + DEFAULT_GEMINI_MODEL + '" or a full Gemini models URL.');
+    throw new Error('Invalid Gemini model name. Enter an API model ID such as "' + DEFAULT_GEMINI_MODEL + '" or prefix OpenRouter models with "' + OPENROUTER_MODEL_PREFIX + '".');
   } else {
     model = cleanInput;
   }
@@ -55,111 +241,102 @@ export function normalizeGeminiModelName(value: string): string {
   }
   return model;
 }
-type GeminiModelInfo = {
-  name?: string;
-  displayName?: string;
-  supportedGenerationMethods?: string[];
-};
 
-export type GeminiModelOption = { id: string; displayName: string };
-
-// Model metadata is discovery, not a guarantee of quota or JSON-generation access.
-export async function listGeminiModels(apiKey: string, signal?: AbortSignal): Promise<GeminiModelOption[]> {
-  if (!apiKey.trim()) throw new Error("Add your Gemini API key to load models.");
-  const models = new Map<string, GeminiModelOption>();
-  const seen = new Set<string>();
-  let token = "";
-  do {
-    const params = new URLSearchParams({ pageSize: "1000" });
-    if (token) params.set("pageToken", token);
-    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models?" + params, {
-      headers: { "x-goog-api-key": apiKey.trim() }, signal,
-    });
-    const data = await response.json() as { models?: GeminiModelInfo[]; nextPageToken?: string; error?: { message?: string } };
-    if (!response.ok) throw new Error(data.error?.message || "Could not load models. Check your API key and try again.");
-    for (const item of data.models || []) {
-      const id = item.name?.replace(/^models\//, "");
-      if (!id?.startsWith("gemini-") || !item.supportedGenerationMethods?.includes("generateContent")) continue;
-      if (/(image|tts|audio|live|robotics|computer-use)/i.test(id)) continue;
-      models.set(id, { id, displayName: item.displayName || id });
-    }
-    token = data.nextPageToken || "";
-    if (token && seen.has(token)) throw new Error("Model list could not finish loading. Please refresh.");
-    seen.add(token);
-  } while (token);
-  const result = [...models.values()].sort((a, b) => a.displayName.localeCompare(b.displayName));
-  if (!result.length) throw new Error("No compatible Gemini text models were listed for this key.");
-  return result;
+export async function parseApiJson<T>(response: Response): Promise<T> {
+  const contentType = response.headers?.get?.("content-type") ?? "";
+  if (contentType.includes("text/html")) {
+    throw new Error("The server returned an HTML fallback page instead of JSON. Wait a moment and try again.");
+  }
+  return await response.json().catch(() => ({})) as T;
 }
 
-export type GeminiModelCheckStatus = "ready" | "quota" | "unavailable" | "key-error" | "error";
-
-export type GeminiModelCheck = {
-  modelId: string;
-  displayName: string;
-  status: GeminiModelCheckStatus;
-  message: string;
-  durationMs: number;
+export type GeminiServerStatus = {
+  configured: boolean;
+  geminiConfigured?: boolean;
+  radiumConfigured?: boolean;
+  openrouterConfigured?: boolean;
+  defaultModel: string;
+  imageModel: string;
 };
 
-// Model-list metadata does not prove that generation works right now.
-// Probe with a deliberately tiny live generation request.
-export async function probeGeminiModel(apiKey: string, modelInput: string): Promise<GeminiModelCheck> {
+export async function fetchGeminiStatus(signal?: AbortSignal): Promise<GeminiServerStatus> {
+  const response = await fetch("/api/gemini/status", { signal });
+  const payload = await parseApiJson<Partial<GeminiServerStatus> & { error?: string }>(response);
+  if (!response.ok || typeof payload.configured !== "boolean") {
+    throw new Error(payload.error || "Could not check Gemini server status.");
+  }
+  return {
+    configured: payload.configured,
+    geminiConfigured: payload.geminiConfigured,
+    radiumConfigured: payload.radiumConfigured,
+    openrouterConfigured: payload.openrouterConfigured,
+    defaultModel: payload.defaultModel || DEFAULT_GEMINI_MODEL,
+    imageModel: payload.imageModel || "",
+  };
+}
+
+export async function listGeminiModels(signal?: AbortSignal): Promise<GeminiModelOption[]> {
+  const response = await fetch("/api/gemini/models", { signal });
+  const payload = await parseApiJson<{ models?: GeminiModelOption[]; error?: string }>(response);
+  if (!response.ok) {
+    throw new Error(payload.error || "Could not load models. Please try again.");
+  }
+  const seen = new Set<string>();
+  const models = (payload.models || []).filter((item) => {
+    if (!item?.id || seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  });
+  if (!models.length) {
+    throw new Error("No compatible Gemini text models were listed.");
+  }
+  return models;
+}
+
+export async function probeGeminiModel(modelInput: string, signal?: AbortSignal): Promise<GeminiModelCheck> {
   const startedAt = Date.now();
   let modelId = modelInput;
-  let displayName = modelInput;
   try {
-    const key = apiKey.trim();
-    if (!key) {
-      return { modelId, displayName, status: "key-error", message: "Enter your Gemini API key first.", durationMs: Date.now() - startedAt };
-    }
     modelId = normalizeGeminiModelName(modelInput);
-    const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(modelId) + ":generateContent";
-    const response = await fetch(endpoint, {
+    const response = await fetch("/api/gemini/probe", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: "Reply with exactly OK." }] }],
-        // Omit temperature because newer Gemini 4 models reject deprecated sampling overrides.
-        generationConfig: { maxOutputTokens: 64 },
-      }),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: modelId }),
+      signal,
     });
-    const payload = await response.json().catch(() => ({})) as {
-      error?: { message?: string; status?: string; code?: number };
-      candidates?: Array<{ finishReason?: string; content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const rawMessage = payload.error?.message || ("Gemini model test failed (" + response.status + ").");
-    const lowerMessage = rawMessage.toLowerCase();
-    const keyRejected = response.status === 401
-      || /api[_ ]key.*(invalid|not valid|rejected)|invalid.*api[_ ]key|api_key_invalid/.test(lowerMessage);
-    displayName = modelId;
-
+    const payload = await parseApiJson<Partial<GeminiModelCheck> & { error?: string }>(response);
     if (!response.ok) {
-      if (keyRejected) {
-        return { modelId, displayName, status: "key-error", message: rawMessage + " Check that the key is copied completely and is enabled for the Gemini API.", durationMs: Date.now() - startedAt };
-      }
-      if (response.status === 429 || payload.error?.status === "RESOURCE_EXHAUSTED" || /quota|rate.?limit|resource exhausted/i.test(rawMessage)) {
-        return { modelId, displayName, status: "quota", message: "Quota or rate limit reached for this request. Try again later; this model cannot be confirmed as usable right now. " + rawMessage, durationMs: Date.now() - startedAt };
-      }
-      if ([400, 403, 404].includes(response.status)) {
-        return { modelId, displayName, status: "unavailable", message: rawMessage + " This model may not be available to generate content with this key.", durationMs: Date.now() - startedAt };
-      }
-      return { modelId, displayName, status: "error", message: rawMessage, durationMs: Date.now() - startedAt };
+      return {
+        modelId,
+        displayName: modelId,
+        status: "error",
+        message: payload.error || ("Gemini model test failed (" + response.status + ")."),
+        durationMs: Date.now() - startedAt,
+      };
     }
-
-    const candidate = payload.candidates?.[0];
-    const generatedText = candidate?.content?.parts?.map((part) => part.text || "").join("").trim();
-    if (generatedText) {
-      return { modelId, displayName, status: "ready", message: "Live text-generation test succeeded.", durationMs: Date.now() - startedAt };
+    if (payload.status && payload.message) {
+      return {
+        modelId: payload.modelId || modelId,
+        displayName: payload.displayName || modelId,
+        status: payload.status,
+        message: payload.message,
+        durationMs: typeof payload.durationMs === "number" ? payload.durationMs : Date.now() - startedAt,
+      };
     }
-    if (candidate?.finishReason === "SAFETY") {
-      return { modelId, displayName, status: "error", message: "The test prompt was blocked by a safety filter. This does not necessarily mean the model is unavailable.", durationMs: Date.now() - startedAt };
-    }
-    return { modelId, displayName, status: "error", message: "The API responded, but returned no text for this test request.", durationMs: Date.now() - startedAt };
-  } catch (error) {
     return {
       modelId,
-      displayName,
+      displayName: modelId,
+      status: "error",
+      message: "Unexpected response from model test endpoint.",
+      durationMs: Date.now() - startedAt,
+    };
+  } catch (error) {
+    if (signal?.aborted || (error instanceof DOMException && error.name === "AbortError")) {
+      throw error;
+    }
+    return {
+      modelId,
+      displayName: modelId,
       status: "error",
       message: error instanceof Error ? error.message : "Could not test this model.",
       durationMs: Date.now() - startedAt,
@@ -167,113 +344,81 @@ export async function probeGeminiModel(apiKey: string, modelInput: string): Prom
   }
 }
 
-export async function testGeminiModel(apiKey: string, modelInput: string): Promise<{ modelId: string; displayName: string }> {
-  const result = await probeGeminiModel(apiKey, modelInput);
+export async function testGeminiModel(modelInput: string, signal?: AbortSignal): Promise<{ modelId: string; displayName: string }> {
+  const result = await probeGeminiModel(modelInput, signal);
   if (result.status !== "ready") throw new Error(result.message);
   return { modelId: result.modelId, displayName: result.displayName };
 }
 
-function extractJson(text: string): unknown {
-  const fence = String.fromCharCode(96).repeat(3);
-  const cleaned = text.trim().replace(/^\uFEFF/, "")
-    .replace(new RegExp("^" + fence + "(?:json)?\\s*", "i"), "")
-    .replace(new RegExp("\\s*" + fence + "$"), "");
-  try {
-    return JSON.parse(cleaned);
-  } catch {
-    const start = cleaned.indexOf("{");
-    const end = cleaned.lastIndexOf("}");
-    if (start >= 0 && end > start) return JSON.parse(cleaned.slice(start, end + 1));
-    throw new Error("Gemini returned invalid JSON. Please try again.");
+export function isAbortError(error: unknown): boolean {
+  if (typeof DOMException !== "undefined" && error instanceof DOMException && error.name === "AbortError") {
+    return true;
   }
-}
-
-type GenerateJsonPayload = {
-  error?: { message?: string; status?: string };
-  candidates?: Array<{ finishReason?: string; content?: { parts?: Array<{ text?: string }> } }>;
-};
-
-function isUnsupportedModelError(status: number, message: string): boolean {
-  if (status !== 400 && status !== 404) return false;
-  return /proxy_generation_disabled|not supported|not found|does not exist|no longer available/i.test(message);
-}
-
-async function sendGenerateJsonRequest(
-  apiKey: string,
-  modelId: string,
-  parts: GeminiPart[],
-  signal?: AbortSignal,
-): Promise<{ response: Response; payload: GenerateJsonPayload }> {
-  const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(modelId) + ":generateContent";
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts }],
-      generationConfig: { responseMimeType: "application/json", maxOutputTokens: 65536 },
-    }),
-    signal,
-  });
-  const payload = await response.json().catch(() => ({})) as GenerateJsonPayload;
-  return { response, payload };
+  return error instanceof Error && (error.name === "AbortError" || /\bAbortError\b|operation was aborted|user aborted/i.test(error.message));
 }
 
 export async function generateJson<T>(
-  apiKey: string, model: string, prompt: string,
-  referenceImages: ReferenceImage[] = [], signal?: AbortSignal,
+  model: string,
+  prompt: string,
+  referenceImages: ReferenceImage[] = [],
+  signal?: AbortSignal,
 ): Promise<T> {
-  let modelId = normalizeGeminiModelName(model);
-  const parts: GeminiPart[] = [{ text: prompt }];
-  referenceImages.forEach((image) => {
-    if (image.data && image.mimeType.startsWith("image/")) parts.push({ inlineData: { mimeType: image.mimeType, data: image.data } });
+  if (signal?.aborted) {
+    throw new DOMException("The operation was aborted.", "AbortError");
+  }
+  const modelId = normalizeGeminiModelName(model);
+  const references = referenceImages
+    .filter((image) => image.data && image.mimeType.startsWith("image/"))
+    .map(({ mimeType, data }) => ({ mimeType, data }));
+
+  const response = await fetch("/api/gemini/generate-json", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model: modelId, prompt, referenceImages: references }),
+    signal,
   });
 
-  let { response, payload } = await sendGenerateJsonRequest(apiKey, modelId, parts, signal);
+  if (signal?.aborted) {
+    throw new DOMException("The operation was aborted.", "AbortError");
+  }
 
-  if (!response.ok) {
-    const message = payload.error?.message || ("Gemini request failed (" + response.status + ").");
-    // If the configured model is not available for this key, discover a supported model and retry once.
-    if (isUnsupportedModelError(response.status, message)) {
-      const discovered = await listGeminiModels(apiKey, signal).catch(() => []);
-      const fallback = pickRecommendedGeminiModel(discovered.filter((item) => item.id !== modelId));
-      if (fallback) {
-        const retried = await sendGenerateJsonRequest(apiKey, fallback.id, parts, signal);
-        if (retried.response.ok) {
-          modelId = fallback.id;
-          response = retried.response;
-          payload = retried.payload;
-          if (typeof window !== "undefined") {
-            window.dispatchEvent(new CustomEvent("gemini-model-fallback", { detail: fallback.id }));
-          }
-        } else {
-          const retryMessage = retried.payload.error?.message || message;
-          throw new Error(retryMessage + ' Requested model: "' + fallback.id + '". Open Settings and select another model from the refreshed list.');
-        }
-      }
-    }
+  const payload = await parseApiJson<{
+    data?: T;
+    modelUsed?: string;
+    fallbackReason?: "unsupported" | "overload" | "timeout";
+    error?: string;
+  }>(response);
+
+  if (signal?.aborted) {
+    throw new DOMException("The operation was aborted.", "AbortError");
   }
 
   if (!response.ok) {
-    const message = payload.error?.message || ("Gemini request failed (" + response.status + ").");
-    if (response.status === 400 || response.status === 404) throw new Error(message + ' Requested model: "' + modelId + '". Open Settings and select another model from the refreshed list.');
-    if (response.status === 401 || response.status === 403) throw new Error(message + " Check your Gemini API key and API access.");
-    throw new Error(message);
+    throw new Error(payload.error || ("Gemini request failed (" + response.status + ")."));
   }
-  const candidate = payload.candidates?.[0];
-  if (candidate?.finishReason === "MAX_TOKENS") {
-    throw new Error("Gemini reached the output token limit (65,536 tokens) before finishing the JSON. Try generating fewer scenes per request or choose a model with a larger supported output limit.");
-  }
-  const output = candidate?.content?.parts?.map((part) => part.text || "").join("\n");
-  if (!output) {
-    if (candidate?.finishReason === "SAFETY") throw new Error("Gemini blocked this response with its safety filter. Rephrase the topic or reference notes and try again.");
-    throw new Error("Gemini returned no text. Try again with a shorter topic.");
-  }
-  try {
-    return extractJson(output) as T;
-  } catch (error) {
-    if (error instanceof Error && /invalid JSON/i.test(error.message)) {
-      throw new Error("Gemini returned incomplete JSON, so the prompt package was not accepted. Try again or choose a model with a larger output limit.");
+
+  if (
+    payload.modelUsed
+    && payload.modelUsed !== modelId
+    && typeof window !== "undefined"
+  ) {
+    if (payload.fallbackReason !== "overload" && payload.fallbackReason !== "timeout") {
+      window.dispatchEvent(new CustomEvent("gemini-model-fallback", { detail: payload.modelUsed }));
     }
-    throw error;
+    if (payload.fallbackReason === "timeout" || payload.fallbackReason === "overload") {
+      window.dispatchEvent(new CustomEvent("gemini-model-recovered", {
+        detail: {
+          requestedModel: modelId,
+          modelUsed: payload.modelUsed,
+          reason: payload.fallbackReason,
+        },
+      }));
+    }
   }
+
+  if (payload.data === undefined) {
+    throw new Error("Gemini returned no structured data. Please try again.");
+  }
+
+  return payload.data;
 }

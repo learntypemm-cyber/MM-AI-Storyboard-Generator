@@ -1,60 +1,119 @@
-import { materializeFullPrompts } from "./lib/fullPrompts";
+import { materializeFullPrompts, scenePromptSource } from "./lib/fullPrompts";
 import ScreenplayStudio from "./components/ScreenplayStudio";
-import { screenplayChoicesSchema, screenplayRepairSchema, screenplayRequest, screenplayRepairRequest, screenplayCompletenessIssues, requiredScreenplaySceneCount, normalizeExistingScreenplay, screenplaySceneCount, pipelineCurrent, inventorySource, inventoryApproved } from "./lib/screenplayWorkflow";
+import { screenplayChoicesSchema, screenplayRepairSchema, screenplayRequest, screenplayCompletionRequest, screenplayRepairRequest, screenplayCompletenessIssues, requiredScreenplaySceneCount, normalizeExistingScreenplay, screenplaySceneCount, pipelineCurrent, scriptSource, inventorySource, inventoryApproved } from "./lib/screenplayWorkflow";
+import { formatUserFacingError } from "./lib/errorFormat";
+import {
+  hasSavedProjectsOverflow,
+  loadProjectsFromIdb,
+  mergeSavedProjectLists,
+  persistCurrentProjectToLocalStorage,
+  persistSavedProjectsToLocalStorage,
+  saveProjectsToIdb,
+} from "./lib/projectLibraryStorage";
 import BurmeseDraftEditor from "./components/BurmeseDraftEditor";
-import { draftSource, translationPayload, translationPrompt, validateTranslation } from "./lib/draftTranslation";
+import BRollPanel from "./components/BRollPanel";
+import FlowProgressBar from "./components/FlowProgressBar";
+import SaveStyleLockBar from "./components/SaveStyleLockBar";
+import ShotBreakdownStudio from "./components/ShotBreakdownStudio";
+import VisualStyleStudio from "./components/VisualStyleStudio";
+import { applyGeneratedBRollsToBoard, bRollRequest } from "./lib/bRoll";
+import { resetFlowChecklist, toggleReferenceFlowDone, toggleSceneFlowDone } from "./lib/flowChecklist";
+import { copyToClipboard } from "./lib/clipboard";
+import FloatingToast from "./components/FloatingToast";
+import { applyBriefTemplate, QUICK_BRIEF_TEMPLATES, type QuickBriefTemplateId } from "./lib/briefTemplates";
+import { collectPretranslatedReferences, draftSource, translatedBoard, translationPayload, translationPrompt, validateTranslation } from "./lib/draftTranslation";
 import { sceneDetailRequirements } from "./lib/promptGuidance";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
   AlertCircle, ArrowLeft, Check, CheckCircle2, ChevronDown, ChevronRight, MoreHorizontal,
-  Clapperboard, Copy, Download, FileText, Film, FolderOpen, KeyRound,
-  LayoutDashboard, Lightbulb, MonitorPlay, Plus, RefreshCw, Save, Settings,
-  Sparkles, Trash2, Upload, Volume2, Wand2, X, Zap, Clock3, ArrowUp, ArrowDown, Lock, Unlock, History,
+  Clapperboard, Copy, Download, Film, FolderOpen,
+  LayoutDashboard, Loader2, Plus, RefreshCw, RotateCcw, Save, Settings,
+  Sparkles, Trash2, Upload, X, Zap, Clock3, ArrowUp, ArrowDown, Lock, Unlock, History,
 } from "lucide-react";
 import type { GeminiModelCheck, GeminiModelOption } from "./lib/gemini";
 import {
-  DEFAULT_GEMINI_MODEL, generateJson, listGeminiModels, pickRecommendedGeminiModel,
+  DEFAULT_GEMINI_MODEL, OPENROUTER_MODEL_PRESETS, PROMPT_MODEL_PRESETS, RADIUM_MODEL_PRESETS, fetchGeminiStatus, generateJson,
+  isAbortError, isOpenRouterModelId, isPaidOnlyGeminiModel, isRadiumModelId, listGeminiModels, pickRecommendedGeminiModel,
   probeGeminiModel, resolveStoredGeminiModel, testGeminiModel,
 } from "./lib/gemini";
-import { assetAsReference, assetHandle, promptWithReferences, readAssets, sceneReferences, writeAssets } from "./lib/assetStore";
+import { assetAsReference, assetHandle, promptWithReferences, readAssets, removeAssets, sceneReferences, writeAssets } from "./lib/assetStore";
 import { prepareAutomaticAssets, referenceImagePrompt, referencePromptPack } from "./lib/automaticAssets";
-import { workflowGuideMM, sceneBackground, referenceCode, sceneReferenceList, scenePreparationMode, sceneImagePrompt, sceneVideoPrompt, sceneInstructions, completePromptText, promptPackageZip } from "./lib/promptPackage";
-import { loadReferences, saveReferences } from "./lib/projectMedia";
-import { checkpoint, patchScene, reorderScene, sceneRepairPatch } from "./lib/boardEditing";
-import { createArchive, readArchive, presetSchema } from "./lib/projectArchive";
-import ComfyUIStudio from "./components/ComfyUIStudio";
-import AssetStudio from "./components/AssetStudio";
-import ShotBreakdownStudio from "./components/ShotBreakdownStudio";
-import { buildContactSheetPrompt, flowCompatibilityWarning } from "./lib/flowProduction";
-import { sceneNeighborSummary } from "./lib/sceneContinuity";
-import { auditScene, auditStoryboard } from "./lib/audit";
+import { sceneBackground, referenceCode, sceneReferenceList, scenePreparationMode, sceneImagePrompt, sceneVideoPrompt, completePromptTextForExport, flowCustomToolBuilderPrompt, flowToolBundleJson, promptPackageZip } from "./lib/promptPackage";
+import { deleteReferences, loadReferences, saveReferences } from "./lib/projectMedia";
+import { prepareReferenceImage } from "./lib/imageUpload";
+import { checkpoint, deleteScene, patchScene, popUndoVersion, reorderScene, sceneRepairPatch } from "./lib/boardEditing";
+import { createArchive, readArchive, presetSchema, savedStyleSchema } from "./lib/projectArchive";
+import { flowCompatibilityWarning } from "./lib/flowProduction";
+import { adjacentScenes, linkAdjacentScenes, sceneNeighborSummary, sharesBackgroundReference } from "./lib/sceneContinuity";
+import { analyzeStoryboardSceneMerges, maxFlowClipDuration, streamlineStoryboardScenes } from "./lib/sceneMerge";
 import { downloadText, fileSlug, storyboardMarkdown } from "./lib/export";
+import { readStoredUiLanguage, saveUiLanguage, UI_COPY, type UiLanguage } from "./lib/i18n";
+import { describeBusyTask, formatElapsedTime } from "./lib/busyStatus";
+import { applySavedStylePreset, buildSavedStylePreset, normalizeVisualSubStyle, resolveVisualStyleSummary } from "./lib/visualStyles";
 import type {
   BoardVersion, ImageAsset, ProductionPreset, FlowModel, GenerationMode, Language, Platform, ReferenceImage, SavedProject,
-  Scene, Storyboard, ScreenplayWorkflow, VideoConcept, VideoForm, VisualStyle,
+  SavedStylePreset, Scene, Storyboard, ScreenplayWorkflow, VideoForm, VisualStyle,
 } from "./types";
 
 const STORAGE = {
-  key: "mm-storyboard-gemini-key", model: "mm-storyboard-gemini-model",
+  model: "mm-storyboard-gemini-model",
   saved: "mm-storyboard-saved-projects", current: "mm-storyboard-current",
+  savedStyles: "mm-storyboard-saved-styles",
 };
+const DEFAULT_GOAL_EN = "Turn the topic into a clear, engaging short video";
+const DEFAULT_GOAL_MY = "အကြောင်းအရာကို ရှင်းလင်းဆွဲဆောင်မှုရှိသော ဗီဒီယိုတိုတစ်ပုဒ်အဖြစ် ဖန်တီးရန်";
+const DEFAULT_AUDIENCE_EN = "Myanmar-speaking viewers";
+const DEFAULT_AUDIENCE_MY = "မြန်မာစကားပြော ကြည့်ရှုသူ ပရိသတ်";
+
 const DEFAULT_FORM: VideoForm = {
   topic: "",
-  goal: "Turn the topic into a clear, engaging short video",
+  goal: DEFAULT_GOAL_EN,
   platform: "Facebook Reels", targetDuration: 30, language: "Burmese",
-  audience: "Myanmar-speaking viewers", visualStyle: "3D animation",
+  audience: DEFAULT_AUDIENCE_EN, visualStyle: "3D animation",
+  visualSubStyle: undefined,
+  customVisualStyle: undefined,
+  lockedVisualBible: undefined,
   aspectRatio: "9:16", flowModel: "Veo 3.1 Fast", generationMode: "Text to Video",
   clipDuration: 8,
-  audioPolicy: "Natural Burmese voiceover, subtle upbeat background music, scene-appropriate sound effects",
-  textPolicy: "No readable text generated inside AI video. Add Burmese captions and exact website UI in the video editor.",
+  audioPolicy: "Natural Burmese voiceover and realistic ambient sound effects (SFX) only. Strictly NO background music, NO musical score, NO instrumental track.",
+  textPolicy: "Strictly NO subtitles, NO captions, NO on-screen text, and NO watermarks anywhere in the video.",
   referenceNotes: "",
   referenceImages: [],
 };
+const LEGACY_DEFAULT_AUDIO_POLICY = "Natural Burmese voiceover, subtle upbeat background music, scene-appropriate sound effects";
 const FLOW_MODELS: FlowModel[] = ["Veo 3.1 Fast", "Veo 3.1 Lite", "Veo 3.1 Quality", "Gemini Omni Flash 1.1"];
 const MODES: GenerationMode[] = ["Text to Video", "First Frame", "First and Last Frame", "References to Video", "Video Edit", "Extend"];
 const STYLES: VisualStyle[] = ["Realistic tutorial", "Cinematic live action", "3D animation", "2D motion graphics", "Presenter-led", "Fast-paced social video"];
-const PLATFORMS: Platform[] = ["TikTok", "Facebook Reels", "YouTube Shorts", "YouTube"];
+const PLATFORMS: Platform[] = ["TikTok", "Facebook Reels", "Facebook Video", "YouTube Shorts", "YouTube"];
+const defaultAspectRatioForPlatform = (platform: Platform): VideoForm["aspectRatio"] =>
+  platform === "YouTube" || platform === "Facebook Video" ? "16:9" : "9:16";
+const normalizeAspectRatio = (value: unknown, platform?: Platform): VideoForm["aspectRatio"] => {
+  if (value === "9:16" || value === "16:9") return value;
+  if (value === "1:1") return "9:16";
+  return platform ? defaultAspectRatioForPlatform(platform) : "9:16";
+};
+const normalizeLoadedForm = (
+  raw: Partial<Omit<VideoForm, "aspectRatio">> & { aspectRatio?: unknown } | undefined,
+  referenceImages: ReferenceImage[] = [],
+): VideoForm => {
+  const merged = { ...DEFAULT_FORM, ...raw, referenceImages };
+  const upgradedAudioPolicy = merged.audioPolicy.trim() === LEGACY_DEFAULT_AUDIO_POLICY
+    ? DEFAULT_FORM.audioPolicy
+    : merged.audioPolicy;
+  return {
+    ...merged,
+    visualSubStyle: normalizeVisualSubStyle(merged.visualStyle, merged.visualSubStyle),
+    customVisualStyle: (merged.customVisualStyle || "").trim() ? merged.customVisualStyle : undefined,
+    lockedVisualBible: (merged.lockedVisualBible || "").trim() ? merged.lockedVisualBible : undefined,
+    audioPolicy: upgradedAudioPolicy,
+    aspectRatio: normalizeAspectRatio(raw?.aspectRatio ?? merged.aspectRatio, merged.platform),
+  };
+};
+const isFatalBatchApiError = (caught: unknown): boolean => {
+  const message = caught instanceof Error ? caught.message : String(caught || "");
+  return /\b(401|403|429|503)\b|api\s*key|unconfigured|unauthorized|forbidden|permission|quota|rate\s*limit|resource_exhausted|overloaded|high demand|failed to fetch|network\s*error|networkerror|timed?\s*out|abort/i.test(message);
+};
 const LANGUAGES: Language[] = ["Burmese", "English", "Burmese + English"];
 
 const makeId = () => Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
@@ -69,62 +128,50 @@ function readLocal<T>(key: string, fallback: T): T {
   } catch { return fallback; }
 }
 
-function buildStoryboardPrompt(form: VideoForm, concept: VideoConcept): string {
-  return [
-    "You are a storyboard director and Google Flow prompt engineer. Return valid JSON only. Create a production-ready storyboard from the selected concept.",
-    "",
-    "BRIEF",
-    "Topic: " + form.topic, "Goal: " + form.goal, "Platform: " + form.platform,
-    "Target finished runtime: " + form.targetDuration + " seconds", "Language: " + form.language,
-    "Audience: " + form.audience, "Visual style: " + form.visualStyle,
-    "Aspect ratio: " + form.aspectRatio, "Google Flow model: " + form.flowModel,
-    "Generation mode: " + form.generationMode, "Desired per-clip length: " + form.clipDuration + " seconds",
-    "Audio policy: " + form.audioPolicy, "Text policy: " + form.textPolicy,
-    "Reference notes: " + form.referenceNotes, "",
-    "SELECTED CONCEPT",
-    "Title: " + concept.title, "Style: " + concept.style, "Hook: " + concept.hook,
-    "Summary: " + concept.summary, "Visual direction: " + concept.visualDirection,
-    "Story arc: " + concept.storyArc.join(" -> "), "",
-    "REQUIREMENTS",
-    "- Create a complete scene-by-scene plan for generating each clip separately in Google Flow. Target 4-8 scenes for short-form content, choosing the number that fits the target runtime. Each scene durationSeconds should match the desired clip length when practical; explain runtime difference in productionNotes. Never guarantee a model feature; tell the user to verify the active Flow UI.",
-    "- Every scene prompt must stand alone: describe subject, action, environment, wardrobe/props, framing, camera motion, lighting, mood, audio, opening frame, and final frame. Never say 'same as before', 'as in previous scene', 'continuing from scene 1', or assume model memory.",
-    "- Maintain continuity using a visualBible and continuityRules. Use canonical @PascalCase handles for recurring named people or locations, such as @Presenter or @TypingDesk. Avoid unnecessary characters.",
-    "- Include backgroundAngle (A/B/C/D) for the opening shot, sfx and backgroundMusic as separate strings. The first timed beat must use backgroundAngle. handoff describes the transition TO THE NEXT scene: CONTINUATION only for uninterrupted action in the same space; otherwise CUT. Make each next openingFrame match the preceding finalFrame for continuation. Do not force cuts every two seconds.",
-    "- Keep character, wardrobe, location and recurring product descriptions precise and mutually consistent. Do not introduce new identities between scenes.",
-    "- Each flowPrompt starts with exactly one policy: 'NO TEXT IN THE IMAGE.' or 'INTENTIONAL TEXT IN THE IMAGE: [exact short text]'. For accurate product UI and Burmese captions, use 'NO TEXT IN THE IMAGE.' and add real screen recordings/subtitles in post.",
-    sceneDetailRequirements,
-    "Each flowPrompt is copy-paste English with no markdown fences. Keep metadata fields equally specific.",
-    "- Structure each flowPrompt into chronological time ranges from 00:00 to its durationSeconds, usually 2-second beats with a shorter final beat if needed. Each beat specifies [Camera shot], named character action, and [Background] location name plus A (front), B (right), C (back/reverse), or D (left). These letters refer to the four views of ONE location reference sheet. Reuse an angle when appropriate; do not force cuts or a new camera position for every beat. Never refer to an unmentioned location. Close with separate SFX and Background Music directions based on the audio policy.",
-    "- Use physically possible camera movement and clear cuts when positions change. Avoid conflicting actions. Timestamps, panel letters and field labels are production directions only: never render them, reference-sheet grids, name tags or borders in the video. Each video frame is a single full-screen shot.",
-    "- Don't ask the model to draw website UI unless the user supplied a relevant screenshot. For website tutorials, use authentic screen recordings for any actual click-through.",
-    "- Voiceover must be in " + form.language + ". On-screen text is exact caption copy for editing, not for the video model. Use empty string if no caption is needed.",
-    "- Negative prompts should prevent malformed hands, unstable keyboards, illegible text, layout drift, flicker, extra fingers, artificial logos, fake website UI, duplicate objects, and watermarks where relevant.",
-    "- Avoid copyrighted characters, celebrity likenesses, and misleading claims. JSON only, no prose outside it.",
-    "",
-    "Return this JSON structure:",
-    '{"projectTitle":"string","logline":"string","visualBible":"string","continuityRules":["string"],"globalNegativePrompt":"string","productionNotes":["string"],"scenes":[{"sceneNumber":1,"title":"string","durationSeconds":8,"objective":"string","visualDescription":"string","shotSize":"string","cameraMovement":"string","lighting":"string","mood":"string","action":"string","flowPrompt":"string","voiceover":"string","onscreenText":"string","audioNotes":"string","transition":"string","referenceAssets":["string"],"negativePrompt":"string","openingFrame":"string","finalFrame":"string","handoff":"CUT","backgroundAngle":"A","sfx":"string","backgroundMusic":"string"}]}',
-    "Total planned runtime should be as close as possible to " + form.targetDuration + " seconds. If the clip length prevents an exact match, explain the arithmetic in productionNotes. These are prompts for manual use in Flow, not direct video generation."
-  ].join("\n");
-}
-
-function buildSceneRepairPrompt(form: VideoForm, concept: VideoConcept, scene: Scene, storyboard: Storyboard): string {
+function buildSceneRepairPrompt(form: VideoForm, scene: Scene, storyboard: Storyboard, screenplay?: ScreenplayWorkflow): string {
   const neighbors = sceneNeighborSummary(scene, storyboard);
+  const selectedScript = screenplay?.choices.find((choice) => choice.id === screenplay.selectedId);
+  const inventoryScene = screenplay?.inventory?.scenes.find((item) => item.id === scene.id);
   return [
     'Return valid JSON only with one object under the key "scene". Improve the scene prompt to be self-contained, visually precise, practical for Google Flow, and consistent with the project and its neighboring scenes.',
-    "Topic: " + form.topic, "Visual bible: " + storyboard.visualBible,
+    "Topic: " + form.topic,
+    "Project title: " + (storyboard.projectTitle || form.topic),
+    "Logline: " + storyboard.logline,
+    "Visual bible: " + storyboard.visualBible,
     "Continuity rules: " + storyboard.continuityRules.join(" | "),
-    "Selected concept: " + concept.title + " - " + concept.summary,
+    selectedScript ? "Approved screenplay title: " + selectedScript.title : "",
+    inventoryScene ? "Approved inventory scene: " + JSON.stringify(inventoryScene) : "",
     "Target language: " + form.language, "Aspect ratio: " + form.aspectRatio,
     "Flow model/mode/clip length: " + form.flowModel + " / " + form.generationMode + " / " + form.clipDuration + "s",
     "Reference notes: " + form.referenceNotes,
     "Neighboring scenes (for exact visual & editorial continuity — never reference them vaguely, repeat concrete visual facts): " + JSON.stringify(neighbors),
     "Current scene JSON: " + JSON.stringify(scene),
-    "Visual style: " + form.visualStyle + ". Audio policy: " + form.audioPolicy + ". Text policy: " + form.textPolicy,
+    resolveVisualStyleSummary(form).combinedPromptRule,
+    "Audio policy: " + form.audioPolicy + ". Text policy: " + form.textPolicy,
     sceneDetailRequirements,
-    'Retain the same scene number and core story purpose, but fix ambiguity and generic actions. Create an English standalone flowPrompt starting exactly with "NO TEXT IN THE IMAGE." unless specific short intentional text is essential. Include full opening and final frames that bridge cleanly from neighbors.previousScene.finalFrame (matching it explicitly when previousScene.handoff is CONTINUATION) and into neighbors.nextScene.openingFrame. Never refer to other scenes vaguely, never tell Flow to draw captions, and never invent website UI. Voiceover stays in ' + form.language + '.',
-    "Keep flowPrompt time-coded from 00:00 to durationSeconds with camera, named action and named background / A-D angle per beat. Include backgroundAngle for the first beat, sfx, backgroundMusic and an outgoing handoff to the next scene (use CUT if nextScene is null). Keep timing feasible; no forced cuts. Labels and timestamps must not appear in the rendered video.",
-    'Return the full Scene fields: sceneNumber,title,durationSeconds,objective,visualDescription,shotSize,cameraMovement,lighting,mood,action,flowPrompt,voiceover,onscreenText,audioNotes,transition,referenceAssets,negativePrompt,openingFrame,finalFrame,handoff,backgroundAngle,sfx,backgroundMusic. Shape: {"scene":{...}}.'
-  ].join("\n");
+    'Retain the same scene number and core story purpose, but fix ambiguity and generic actions. Create an English standalone flowPrompt starting exactly with "NO TEXT IN THE IMAGE." and explicitly composing for ' + form.aspectRatio + ' framing (' + form.platform + '). Include full opening and final frames that bridge cleanly from neighbors.previousScene.finalFrame (matching it explicitly when previousScene.handoff is CONTINUATION) and into neighbors.nextScene.openingFrame. Never refer to other scenes vaguely, NEVER include captions, subtitles, or on-screen text anywhere, NEVER include background music, musical scores, or instrumental tracks anywhere, never invent website UI, and always set onscreenText to "" and backgroundMusic to "". Voiceover stays in ' + form.language + ' (spoken audio only).',
+    "Keep flowPrompt time-coded from 00:00 to durationSeconds with camera framing, active camera movement (never passive 'Static locked-off'), named action and named background / rotated A-D angle per beat. Give this scene a unique beat-specific title rather than repeating a location heading. Include backgroundAngle (rotate across A/B/C/D when sharing location across CUTs), realistic ambient sfx (no music/scores), and an outgoing handoff to the next scene (use CUT if nextScene is null). Judge as a director whether this scene needs 1 continuous moving shot or 2 contrasting shots/angles: for clips 5s or longer with dialogue, reaction, or prop details, strongly prefer a clean cut to a second angle (e.g. medium/wide -> reaction close-up or detail insert), and reserve 1 unbroken shot for active continuous camera motion. Describe framing and any cut naturally without writing literal 'Shot 1', 'Shot 2' or 'Scene 1' labels. Labels and timestamps must not appear in the rendered video.",
+    'Return the full Scene fields: sceneNumber,title,durationSeconds,objective,visualDescription,shotSize,cameraMovement,lighting,mood,action,flowPrompt,voiceover,onscreenText,audioNotes,transition,referenceAssets,negativePrompt,openingFrame,finalFrame,handoff,backgroundAngle,sfx,backgroundMusic (keep onscreenText "" and backgroundMusic ""). Shape: {"scene":{...}}.'
+  ].filter(Boolean).join("\n");
+}
+
+function collectReferencedAssetIds(
+  records: Array<{ storyboard: Storyboard | null; screenplay?: ScreenplayWorkflow; history?: BoardVersion[] }>,
+): Set<string> {
+  const ids = new Set<string>();
+  const addBoard = (board: Storyboard | null | undefined) => {
+    if (!board) return;
+    for (const scene of board.scenes) {
+      for (const id of scene.assetIds || []) ids.add(id);
+    }
+    for (const ref of board.referencePlan || []) ids.add(ref.id);
+  };
+  for (const record of records) {
+    addBoard(record.storyboard);
+    for (const ref of record.screenplay?.inventory?.references || []) ids.add(ref.id);
+    for (const version of record.history || []) addBoard(version.storyboard);
+  }
+  return ids;
 }
 
 function promptCompletenessIssues(scene: Scene): string[] {
@@ -145,10 +192,66 @@ function promptCompletenessIssues(scene: Scene): string[] {
     ["shot size", scene.shotSize], ["camera movement", scene.cameraMovement], ["lighting", scene.lighting],
     ["mood", scene.mood], ["action", scene.action], ["audio direction", scene.audioNotes],
     ["opening frame", scene.openingFrame], ["final frame", scene.finalFrame], ["negative prompt", scene.negativePrompt],
-    ["sound effects direction", scene.sfx], ["background music direction", scene.backgroundMusic],
+    ["sound effects direction", scene.sfx],
   ];
   for (const [label, value] of required) if (!value?.trim()) issues.push("Missing " + label);
   return issues;
+}
+
+/** Fix trivial missing policy/frame headings locally before burning a second API retry call. */
+function normalizeRegeneratedScene(candidate: Scene): Scene {
+  let prompt = (candidate.flowPrompt || "").trim();
+  if (!prompt) return candidate;
+  const firstLine = prompt.split(/\r?\n/).map((line) => line.trim()).find(Boolean) || "";
+  if (!/^(NO TEXT IN THE IMAGE\.|NO VISIBLE TEXT\.|INTENTIONAL TEXT IN THE IMAGE:\s*\S)/i.test(firstLine)) {
+    prompt = "NO TEXT IN THE IMAGE.\n" + prompt;
+  }
+  if (!/opening frame|first frame/i.test(prompt) && candidate.openingFrame.trim()) {
+    prompt = prompt + "\nOpening frame: " + candidate.openingFrame.trim();
+  }
+  if (!/final frame|last frame/i.test(prompt) && candidate.finalFrame.trim()) {
+    prompt = prompt + "\nFinal frame: " + candidate.finalFrame.trim();
+  }
+  const cleanedOnscreenText = "";
+  const cleanedBackgroundMusic = "";
+  return prompt === candidate.flowPrompt
+    && candidate.onscreenText === cleanedOnscreenText
+    && (candidate.backgroundMusic ?? "") === cleanedBackgroundMusic
+    ? candidate
+    : { ...candidate, flowPrompt: prompt, onscreenText: cleanedOnscreenText, backgroundMusic: cleanedBackgroundMusic };
+}
+
+function buildBatchSceneRepairPrompt(
+  form: VideoForm,
+  batch: Scene[],
+  storyboard: Storyboard,
+  screenplay?: ScreenplayWorkflow,
+): string {
+  const selectedScript = screenplay?.choices.find((choice) => choice.id === screenplay.selectedId);
+  return [
+    'Return valid JSON only with one key "scenes": {"scenes":[{id,sceneNumber,title,durationSeconds,objective,visualDescription,shotSize,cameraMovement,lighting,mood,action,flowPrompt,voiceover,onscreenText,audioNotes,transition,referenceAssets,negativePrompt,openingFrame,finalFrame,handoff,backgroundAngle,sfx,backgroundMusic}]}.',
+    "Improve ALL listed scenes in ONE batch request to save API calls while chaining consecutive scenes cleanly from openingFrame to finalFrame.",
+    "Preserve every scene's exact id and sceneNumber in the exact same order. Do not omit or merge scenes.",
+    "Topic: " + form.topic,
+    "Project title: " + (storyboard.projectTitle || form.topic),
+    "Logline: " + storyboard.logline,
+    "Visual bible: " + storyboard.visualBible,
+    "Continuity rules: " + storyboard.continuityRules.join(" | "),
+    selectedScript ? "Approved screenplay title: " + selectedScript.title : "",
+    "Target language: " + form.language + " | Aspect ratio: " + form.aspectRatio,
+    resolveVisualStyleSummary(form).combinedPromptRule,
+    "Flow model/mode/clip length: " + form.flowModel + " / " + form.generationMode + " / " + form.clipDuration + "s",
+    "Audio policy: " + form.audioPolicy + " | Text policy: " + form.textPolicy,
+    "Reference notes: " + form.referenceNotes,
+    sceneDetailRequirements,
+    'For EVERY scene: return a standalone English flowPrompt (100-180 words) starting with "NO TEXT IN THE IMAGE.", explicitly stating ' + form.aspectRatio + ' framing (' + form.platform + '), contiguous time-coded beats from 00:00 to durationSeconds, active camera choreography (never default consecutive scenes to passive "Static"), explicit Opening frame and Final frame, realistic ambient sfx, rotated backgroundAngle (A/B/C/D across same-location CUTs so rooms never stay locked on A->A->A), unique beat-specific title, and handoff (CUT on the final scene of the project). NEVER include captions, subtitles, or on-screen text anywhere, NEVER include background music, musical scores, or instrumental tracks anywhere, and always set onscreenText to "" and backgroundMusic to "". For 5s+ beats with dialogue/reaction/detail, strongly prefer 2 contrasting shots/angles inside flowPrompt without writing literal "Shot 1"/"Shot 2" labels. Keep voiceover in ' + form.language + " (spoken audio only).",
+    "SCENES TO IMPROVE (with neighbor context):",
+    JSON.stringify(batch.map((item) => ({
+      scene: item,
+      neighbors: sceneNeighborSummary(item, storyboard),
+      inventoryScene: screenplay?.inventory?.scenes.find((inv) => inv.id === item.id),
+    }))),
+  ].filter(Boolean).join("\n");
 }
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -162,15 +265,29 @@ function App() {
   const [selectedSceneIds, setSelectedSceneIds] = useState<string[]>([]);
   const [versionId, setVersionId] = useState("");
   const [presetName, setPresetName] = useState("");
-  const [presets, setPresets] = useState<ProductionPreset[]>(() => readLocal<ProductionPreset[]>("mm-storyboard-presets", []).filter((item) => presetSchema.safeParse(item).success));
+  const [presets, setPresets] = useState<ProductionPreset[]>(() =>
+    readLocal<ProductionPreset[]>("mm-storyboard-presets", []).flatMap((item) => {
+      const parsed = presetSchema.safeParse(item);
+      return parsed.success ? [parsed.data] : [];
+    }),
+  );
+  const [savedStyles, setSavedStyles] = useState<SavedStylePreset[]>(() =>
+    readLocal<SavedStylePreset[]>(STORAGE.savedStyles, []).flatMap((item) => {
+      const parsed = savedStyleSchema.safeParse(item);
+      return parsed.success ? [parsed.data] : [];
+    }),
+  );
   const [hydrated, setHydrated] = useState(false);
   const [mediaReady, setMediaReady] = useState(false);
   const stopAssets = useRef(false);
   const [assetProgress, setAssetProgress] = useState("");
   const lastEdit = useRef({ label: "", time: 0 });
-  const [form, setForm] = useState<VideoForm>(DEFAULT_FORM);
-  const [apiKey, setApiKey] = useState(() => { try { return localStorage.getItem(STORAGE.key) ?? ""; } catch { return ""; } });
-  const [apiKeyDraft, setApiKeyDraft] = useState("");
+  const [form, setForm] = useState<VideoForm>(() => {
+    const initialUi = readStoredUiLanguage();
+    return initialUi === "my"
+      ? { ...DEFAULT_FORM, goal: DEFAULT_GOAL_MY, audience: DEFAULT_AUDIENCE_MY }
+      : DEFAULT_FORM;
+  });
   const [geminiModel, setGeminiModel] = useState(() => {
     try {
       const stored = localStorage.getItem(STORAGE.model);
@@ -181,38 +298,135 @@ function App() {
   });
   const [modelDraft, setModelDraft] = useState(geminiModel);
   const [modelOptions, setModelOptions] = useState<GeminiModelOption[]>([]);
-  const [modelListKey, setModelListKey] = useState("");
   const [modelListError, setModelListError] = useState("");
   const [loadingModels, setLoadingModels] = useState(false);
   const [modelRefresh, setModelRefresh] = useState(0);
   const [modelChecks, setModelChecks] = useState<GeminiModelCheck[]>([]);
   const [checkingModels, setCheckingModels] = useState(false);
   const [modelCheckProgress, setModelCheckProgress] = useState(0);
-  const [concepts, setConcepts] = useState<VideoConcept[]>([]);
-  const [selectedConceptId, setSelectedConceptId] = useState("");
+  const [geminiStatus, setGeminiStatus] = useState<"checking" | "ready" | "unconfigured" | "unreachable">("checking");
+  const [serverProviders, setServerProviders] = useState<{ gemini: boolean; radium: boolean; openrouter: boolean }>({ gemini: false, radium: false, openrouter: false });
   const [screenplay, setScreenplay] = useState<ScreenplayWorkflow | undefined>();
   const [existingScreenplayDraft, setExistingScreenplayDraft] = useState("");
   const [existingScreenplayTitle, setExistingScreenplayTitle] = useState("");
   const [storyboard, setStoryboard] = useState<Storyboard | null>(null);
   const [savedProjects, setSavedProjects] = useState<SavedProject[]>(() => readLocal(STORAGE.saved, []));
+  const libraryTouchedRef = useRef(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [testingGemini, setTestingGemini] = useState(false);
   const [geminiTestResult, setGeminiTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const modelCheckControllerRef = useRef<AbortController | null>(null);
+  const modelTestControllerRef = useRef<AbortController | null>(null);
+  const cancelModelChecks = useCallback(() => {
+    modelCheckControllerRef.current?.abort();
+    modelCheckControllerRef.current = null;
+    setCheckingModels(false);
+  }, []);
+  const cancelModelTest = useCallback(() => {
+    modelTestControllerRef.current?.abort();
+    modelTestControllerRef.current = null;
+    setTestingGemini(false);
+  }, []);
   const [libraryOpen, setLibraryOpen] = useState(false);
-  const [assetStudioOpen, setAssetStudioOpen] = useState(false);
+  const [confirmDeleteProjectId, setConfirmDeleteProjectId] = useState<string | null>(null);
+  const [pendingDeleteScene, setPendingDeleteScene] = useState<Scene | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const onComfyBusy = useCallback((running: boolean) => setBusy((current) => running ? "comfy" : current === "comfy" ? null : current), []);
+  const [busySeconds, setBusySeconds] = useState(0);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [recoveryNote, setRecoveryNote] = useState<{ requestedModel: string; modelUsed: string; reason: "timeout" | "overload" } | null>(null);
   const [copied, setCopied] = useState("");
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [step, setStep] = useState<"brief" | "concepts" | "storyboard" | "shots">("brief");
+  const [activeTemplateId, setActiveTemplateId] = useState<QuickBriefTemplateId | null>(null);
+  const [uiLang, setUiLang] = useState<UiLanguage>(() => readStoredUiLanguage());
+  const t = UI_COPY[uiLang];
+  const changeUiLang = (next: UiLanguage) => {
+    setUiLang(next);
+    saveUiLanguage(next);
+    setForm((current) => ({
+      ...current,
+      goal:
+        next === "my" && current.goal === DEFAULT_GOAL_EN
+          ? DEFAULT_GOAL_MY
+          : next === "en" && current.goal === DEFAULT_GOAL_MY
+            ? DEFAULT_GOAL_EN
+            : current.goal,
+      audience:
+        next === "my" && current.audience === DEFAULT_AUDIENCE_EN
+          ? DEFAULT_AUDIENCE_MY
+          : next === "en" && current.audience === DEFAULT_AUDIENCE_MY
+            ? DEFAULT_AUDIENCE_EN
+            : current.audience,
+    }));
+  };
+  const [step, setStep] = useState<"brief" | "screenplay" | "storyboard">("brief");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [inspectorSceneId, setInspectorSceneId] = useState<string | null>(null);
-  const [inspectorTab, setInspectorTab] = useState<"overview" | "prompt" | "camera" | "audio" | "references">("overview");
+  const [storyboardView, setStoryboardView] = useState<"scenes" | "shots" | "broll">("scenes");
+  const [activeBRollId, setActiveBRollId] = useState<string | null>(null);
+  const refsDrawerRef = useRef<HTMLDetailsElement | null>(null);
+  const aiAbortRef = useRef<AbortController | null>(null);
+  const acquireAiSignal = useCallback((): AbortSignal => {
+    aiAbortRef.current?.abort();
+    const controller = new AbortController();
+    aiAbortRef.current = controller;
+    return controller.signal;
+  }, []);
+  const cancelAiWork = useCallback(() => {
+    stopAssets.current = true;
+    if (aiAbortRef.current) {
+      aiAbortRef.current.abort();
+      aiAbortRef.current = null;
+    }
+    setBusy(null);
+    setAssetProgress("");
+    setError("");
+    setNotice(uiLang === "my" ? "AI လုပ်ဆောင်မှုကို ရပ်တန့်လိုက်ပါပြီ။" : "Cancelled AI generation.");
+  }, [uiLang]);
   const inspectorScene = storyboard?.scenes.find((scene) => scene.id === inspectorSceneId) || storyboard?.scenes[0] || null;
   const inspectorIndex = storyboard && inspectorScene ? storyboard.scenes.findIndex(scene => scene.id === inspectorScene.id) : -1;
-  const navigateStudio = (next: "brief" | "concepts" | "storyboard" | "shots") => { setStep(next); setMobileNavOpen(false); };
+  const navigateStudio = (next: "brief" | "screenplay" | "storyboard") => { setStep(next); setMobileNavOpen(false); };
+
+  useEffect(() => {
+    if (!busy) {
+      setBusySeconds(0);
+      return;
+    }
+    setBusySeconds(0);
+    const id = window.setInterval(() => {
+      setBusySeconds((seconds) => seconds + 1);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [busy]);
+
+  useEffect(() => {
+    if (!libraryOpen) setConfirmDeleteProjectId(null);
+  }, [libraryOpen]);
+
+  useEffect(() => {
+    if (!settingsOpen && !libraryOpen && !mobileNavOpen && !pendingDeleteScene) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (pendingDeleteScene) setPendingDeleteScene(null);
+      else if (settingsOpen) setSettingsOpen(false);
+      else if (libraryOpen) setLibraryOpen(false);
+      else if (mobileNavOpen) setMobileNavOpen(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [settingsOpen, libraryOpen, mobileNavOpen, pendingDeleteScene]);
+
+  const busySummary = useMemo(
+    () =>
+      describeBusyTask(busy, {
+        uiLang,
+        model: geminiModel.trim() || DEFAULT_GEMINI_MODEL,
+        assetProgress,
+        elapsedSeconds: busySeconds,
+        promptMode: form.promptMode,
+      }),
+    [busy, uiLang, geminiModel, assetProgress, busySeconds, form.promptMode],
+  );
 
   useEffect(() => {
     const handleFallback = (event: Event) => {
@@ -221,55 +435,181 @@ function App() {
       setGeminiModel(nextModel);
       try { localStorage.setItem(STORAGE.model, nextModel); } catch { /* ignore storage quota errors */ }
     };
+    const handleRecovered = (event: Event) => {
+      const detail = (event as CustomEvent<{ requestedModel?: string; modelUsed?: string; reason?: "timeout" | "overload" }>).detail;
+      if (!detail?.modelUsed) return;
+      setRecoveryNote({
+        requestedModel: detail.requestedModel || "",
+        modelUsed: detail.modelUsed,
+        reason: detail.reason === "overload" ? "overload" : "timeout",
+      });
+    };
     window.addEventListener("gemini-model-fallback", handleFallback);
-    return () => window.removeEventListener("gemini-model-fallback", handleFallback);
+    window.addEventListener("gemini-model-recovered", handleRecovered);
+    return () => {
+      window.removeEventListener("gemini-model-fallback", handleFallback);
+      window.removeEventListener("gemini-model-recovered", handleRecovered);
+    };
   }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchGeminiStatus(controller.signal)
+      .then((status) => {
+        if (controller.signal.aborted) return;
+        setGeminiStatus(status.configured ? "ready" : "unconfigured");
+        const hasGemini = status.geminiConfigured ?? status.configured;
+        const hasRadium = Boolean(status.radiumConfigured);
+        const hasOpenRouter = Boolean(status.openrouterConfigured);
+        setServerProviders({
+          gemini: hasGemini,
+          radium: hasRadium,
+          openrouter: hasOpenRouter,
+        });
+        if (status.configured && status.defaultModel) {
+          setGeminiModel((current) => {
+            const currentMatchesAvailable =
+              (isRadiumModelId(current) && hasRadium)
+              || (isOpenRouterModelId(current) && hasOpenRouter)
+              || (!isRadiumModelId(current) && !isOpenRouterModelId(current) && hasGemini);
+            return currentMatchesAvailable ? current : status.defaultModel;
+          });
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setGeminiStatus("unreachable");
+      });
+    return () => controller.abort();
+  }, [settingsOpen, modelRefresh]);
   useEffect(() => {
     if (!settingsOpen) return;
     setModelDraft(geminiModel);
   }, [settingsOpen, geminiModel]);
   useEffect(() => {
+    cancelModelChecks();
+    cancelModelTest();
     if (!settingsOpen) return;
     const controller = new AbortController();
-    const key = apiKeyDraft.trim();
-    setModelOptions([]); setModelListKey(""); setModelListError(""); setLoadingModels(Boolean(key));
-    if (!key) return;
-    const timer = window.setTimeout(() => {
-      void listGeminiModels(key, controller.signal).then((options) => {
-        if (controller.signal.aborted) return;
-        setModelOptions(options); setModelListKey(key);
-        const recommended = pickRecommendedGeminiModel(options)?.id || options[0].id;
-        setModelDraft((current) => options.some((item) => item.id === current) ? current : recommended);
-      }).catch((caught) => {
-        if (!controller.signal.aborted) setModelListError(caught instanceof Error ? caught.message : "Could not load models.");
-      }).finally(() => { if (!controller.signal.aborted) setLoadingModels(false); });
-    }, 500);
-    return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [settingsOpen, apiKeyDraft, modelRefresh]);
-  const validModelSelection = Boolean(apiKeyDraft.trim() && modelListKey === apiKeyDraft.trim() && modelOptions.some((item) => item.id === modelDraft) && !loadingModels);
+    setModelOptions([]); setModelListError(""); setLoadingModels(true);
+    void listGeminiModels(controller.signal).then((options) => {
+      if (controller.signal.aborted) return;
+      setModelOptions(options);
+      const recommended = pickRecommendedGeminiModel(options)?.id || options[0].id;
+      setModelDraft((current) => options.some((item) => item.id === current) ? current : recommended);
+    }).catch((caught) => {
+      if (!controller.signal.aborted) setModelListError(caught instanceof Error ? caught.message : "Could not load models.");
+    }).finally(() => { if (!controller.signal.aborted) setLoadingModels(false); });
+    return () => {
+      controller.abort();
+      cancelModelChecks();
+      cancelModelTest();
+    };
+  }, [settingsOpen, modelRefresh, cancelModelChecks, cancelModelTest]);
+  const validModelSelection = Boolean(modelOptions.some((item) => item.id === modelDraft) && !loadingModels);
+  const briefModelPresets = useMemo(() => {
+    const presets = [];
+    if (serverProviders.gemini) presets.push(...PROMPT_MODEL_PRESETS);
+    if (serverProviders.radium) presets.push(...RADIUM_MODEL_PRESETS);
+    if (serverProviders.openrouter) presets.push(...OPENROUTER_MODEL_PRESETS);
+    if (!presets.length) presets.push(...PROMPT_MODEL_PRESETS);
+    if (!serverProviders.radium && isRadiumModelId(geminiModel)) {
+      presets.unshift(...RADIUM_MODEL_PRESETS);
+    }
+    if (!serverProviders.openrouter && isOpenRouterModelId(geminiModel)) {
+      presets.unshift(...OPENROUTER_MODEL_PRESETS);
+    }
+    return presets;
+  }, [serverProviders, geminiModel]);
+  const quickPromptModels = useMemo(
+    () => [...PROMPT_MODEL_PRESETS, ...RADIUM_MODEL_PRESETS, ...OPENROUTER_MODEL_PRESETS].filter((preset) =>
+      modelOptions.some((item) => item.id === preset.id),
+    ),
+    [modelOptions],
+  );
+  const selectQuickBriefModel = (nextModel: string) => {
+    const clean = nextModel.trim();
+    if (!clean) return;
+    setGeminiModel(clean);
+    setModelDraft(clean);
+    setRecoveryNote(null);
+    try {
+      localStorage.setItem(STORAGE.model, clean);
+    } catch {
+      setError(
+        uiLang === "my"
+          ? "ဘရောက်ဇာ Storage ပြည့်နေ၍ မော်ဒယ်ရွေးချယ်မှုကို ဒီအကြိမ်အတွက်သာ မှတ်ထားနိုင်ပါမယ်။ ZIP backup အရင်သိမ်းထားပါ။"
+          : "Browser storage is full — model selection applies to this session only. Export a ZIP backup.",
+      );
+    }
+  };
+  const switchToFastModel = (targetModel: string, label: string) => {
+    selectQuickBriefModel(targetModel);
+    setError("");
+    setNotice(
+      uiLang === "my"
+        ? `${label} သို့ ပြောင်းလဲသိမ်းဆည်းပြီးပါပြီ။ ထပ်မံစမ်းသပ်နိုင်ပါပြီ။`
+        : `Switched to ${label}. Ready to retry.`,
+    );
+  };
+  const isModelRecoveryError = Boolean(error && /timed?\s*out|high demand|overloaded|quota|rate limit|incomplete JSON|output token limit|output limit|Settings/i.test(error));
 
   const refreshAssets = () => { void readAssets().then(setAssets).catch((caught) => setError(caught instanceof Error ? caught.message : "Could not load assets.")); };
   useEffect(() => { refreshAssets(); window.addEventListener("assets-changed", refreshAssets); return () => window.removeEventListener("assets-changed", refreshAssets); }, []);
-  useEffect(() => { try { localStorage.setItem("mm-storyboard-presets", JSON.stringify(presets)); } catch { setError("Could not save presets. Export a ZIP backup before closing."); } }, [presets]);
+  useEffect(() => {
+    try { localStorage.setItem("mm-storyboard-presets", JSON.stringify(presets)); }
+    catch {
+      setError(uiLang === "my"
+        ? "Preset များကို Storage တွင် မသိမ်းနိုင်ပါ (Storage ပြည့်နေနိုင်ပါသည်)။ မပိတ်မီ ZIP backup ထုတ်ထားပါ။"
+        : "Could not save presets (browser storage may be full). Export a ZIP backup before closing.");
+    }
+  }, [presets, uiLang]);
+  useEffect(() => {
+    try { localStorage.setItem(STORAGE.savedStyles, JSON.stringify(savedStyles)); }
+    catch {
+      setError(uiLang === "my"
+        ? "သိမ်းထားသော စတိုင်များကို Storage တွင် မသိမ်းနိုင်ပါ (Storage ပြည့်နေနိုင်ပါသည်)။"
+        : "Could not save custom styles (browser storage may be full).");
+    }
+  }, [savedStyles, uiLang]);
   const projectAssets = assets.filter((asset) => asset.projectId === projectId);
-  const castAssets = projectAssets.filter((asset) => asset.kind !== "scene");
-  const selectedConcept = concepts.find((concept) => concept.id === selectedConceptId);
   const compatibility = flowCompatibilityWarning(form);
   const boardCurrent = Boolean(storyboard && pipelineCurrent(screenplay, form, storyboard));
-  const allAudits = useMemo(() => auditStoryboard(storyboard, form), [storyboard, form]);
-  const auditCount = useMemo(() => storyboard?.scenes.reduce((sum, scene) => sum + auditScene(scene).filter((item) => !item.ok).length, 0) ?? 0, [storyboard]);
-
-  useEffect(() => { try { localStorage.setItem(STORAGE.saved, JSON.stringify(savedProjects)); } catch { setError("Browser storage is full. Export a ZIP backup to keep your work."); } }, [savedProjects]);
+  const maxMergedSeconds = maxFlowClipDuration(form);
+  const mergeAnalysis = useMemo(
+    () => analyzeStoryboardSceneMerges(storyboard, { maxCombinedDurationSeconds: maxMergedSeconds }),
+    [storyboard, maxMergedSeconds],
+  );
 
   useEffect(() => {
-    const current = readLocal<{ form?: SavedProject["form"]; concepts?: VideoConcept[]; selectedConceptId?: string; storyboard?: Storyboard | null; screenplay?: ScreenplayWorkflow } | null>(STORAGE.current, null);
+    try {
+      persistSavedProjectsToLocalStorage(savedProjects, STORAGE.saved);
+      void saveProjectsToIdb(savedProjects);
+    } catch (caught) {
+      setError(formatUserFacingError(
+        caught,
+        uiLang,
+        uiLang === "my"
+          ? "ဘရောက်ဇာ Storage ပြည့်နေပါပြီ။ Project များမပျောက်စေရန် ZIP backup ထုတ်သိမ်းထားပါ။"
+          : "Browser storage is full. Export a ZIP backup to keep your work.",
+      ));
+    }
+  }, [savedProjects, uiLang]);
+
+  useEffect(() => {
+    const current = readLocal<{ form?: SavedProject["form"]; storyboard?: Storyboard | null; screenplay?: ScreenplayWorkflow } | null>(STORAGE.current, null);
     if (current?.form) {
-      setForm({ ...DEFAULT_FORM, ...current.form, referenceImages: [] });
-      setConcepts(current.concepts ?? []);
-      setSelectedConceptId(current.selectedConceptId ?? "");
-      setStoryboard(current.storyboard ?? null); setScreenplay(current.screenplay);
-      if (current.storyboard) setStep("storyboard");
-      else if (current.screenplay || current.concepts?.length) setStep("concepts");
+      const restoredForm = normalizeLoadedForm(current.form, []);
+      const restoredBoard = current.storyboard ?? null;
+      const restoredScreenplay = current.screenplay;
+      setForm(restoredForm);
+      setStoryboard(restoredBoard); setScreenplay(restoredScreenplay);
+      if (restoredBoard && pipelineCurrent(restoredScreenplay, restoredForm, restoredBoard)) setStep("storyboard");
+      else if (restoredScreenplay) setStep("screenplay");
+    }
+    if (hasSavedProjectsOverflow()) {
+      void loadProjectsFromIdb().then((idbProjects) => {
+        if (libraryTouchedRef.current || !idbProjects.length) return;
+        setSavedProjects((currentSaved) => mergeSavedProjectLists(currentSaved, idbProjects));
+      });
     }
     loadReferences(projectId).then((references) => { setForm((current) => ({ ...current, referenceImages: references })); setMediaReady(true); })
       .catch(() => setError("Could not restore project reference images."))
@@ -277,10 +617,24 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (step === "storyboard" && !boardCurrent) {
+      setStep(screenplay ? "screenplay" : "brief");
+    } else if (step === "screenplay" && !screenplay) {
+      setStep("brief");
+    }
+  }, [step, boardCurrent, screenplay]);
+
+  useEffect(() => {
     if (!hydrated) return;
-    const current = { projectId, history, form: stripImages(form), concepts, selectedConceptId, storyboard, screenplay };
-    try { localStorage.setItem(STORAGE.current, JSON.stringify(current)); } catch { setError("Autosave storage is full. Export a ZIP backup before closing."); }
-  }, [form, concepts, selectedConceptId, storyboard, screenplay, projectId, history, hydrated]);
+    const current = { projectId, history, form: stripImages(form), concepts: [], selectedConceptId: "", storyboard, screenplay };
+    try {
+      persistCurrentProjectToLocalStorage(current, STORAGE.current);
+    } catch {
+      setError(uiLang === "my"
+        ? "အလိုအလျောက်သိမ်းဆည်းမှု (Autosave) Storage ပြည့်နေပါပြီ။ မပိတ်မီ ZIP backup ထုတ်သိမ်းထားပါ။"
+        : "Autosave storage is full. Export a ZIP backup before closing.");
+    }
+  }, [form, storyboard, screenplay, projectId, history, hydrated, uiLang]);
 
   useEffect(() => {
     if (!hydrated || !mediaReady) return;
@@ -289,36 +643,107 @@ function App() {
 
   const updateForm = <K extends keyof VideoForm,>(key: K, value: VideoForm[K]) => {
     if (!hydrated || busy) return;
+    if (key === "topic") setActiveTemplateId(null);
     setForm((current) => ({ ...current, [key]: value }));
     setError("");
   };
-
-  const requireKey = () => {
-    if (!apiKey.trim()) {
-      setError("Add your Gemini API key in Settings before generating.");
-      setApiKeyDraft("");
-      setSettingsOpen(true);
+  const selectMainVisualStyle = (nextStyle: VisualStyle) => {
+    if (!hydrated || busy) return;
+    setForm((current) => ({
+      ...current,
+      visualStyle: nextStyle,
+      visualSubStyle: normalizeVisualSubStyle(nextStyle, current.visualSubStyle),
+    }));
+    setError("");
+  };
+  const saveStylePreset = (name: string, lockedVisualBibleOverride?: string): boolean => {
+    const cleanName = name.trim().slice(0, 80);
+    if (!cleanName) {
+      setError(uiLang === "my" ? "စတိုင်နာမည် ထည့်ပါ။" : "Enter a style name first.");
       return false;
     }
+    const preset = buildSavedStylePreset({
+      id: makeId(),
+      name: cleanName,
+      form,
+      lockedVisualBible: lockedVisualBibleOverride ?? form.lockedVisualBible,
+    });
+    setSavedStyles((items) => [preset, ...items.filter((item) => item.name.toLowerCase() !== cleanName.toLowerCase())].slice(0, 100));
+    setError("");
+    setNotice(
+      preset.lockedVisualBible
+        ? (uiLang === "my"
+            ? `"${cleanName}" ကို Style DNA Lock နှင့်အတူ My Saved Styles ထဲ သိမ်းပြီးပါပြီ။`
+            : `Saved "${cleanName}" with Style DNA Lock to My Saved Styles.`)
+        : (uiLang === "my"
+            ? `"${cleanName}" ကို My Saved Styles ထဲ သိမ်းပြီးပါပြီ။`
+            : `Saved "${cleanName}" to My Saved Styles.`),
+    );
     return true;
+  };
+  const applySavedStyle = (preset: SavedStylePreset) => {
+    if (!hydrated || busy) return;
+    setForm((current) => applySavedStylePreset(current, preset));
+    setError("");
+    setNotice(
+      uiLang === "my"
+        ? `"${preset.name}" စတိုင်ကို သတ်မှတ်ပြီးပါပြီ။ Topic အသစ်ထည့်ပြီး ဆက်ဖန်တီးနိုင်ပါသည်။`
+        : `Applied style "${preset.name}". Topic and reference notes remain yours.`,
+    );
+  };
+  const deleteSavedStyle = (id: string) => {
+    if (!hydrated || busy) return;
+    setSavedStyles((items) => items.filter((item) => item.id !== id));
   };
 
   const generateScreenplays = async () => {
-    if (busy || !hydrated || !requireKey()) return;
-    if (!form.topic.trim()) { setError("ခေါင်းစဉ် အရင်ထည့်ပါ။"); return; }
+    if (busy || !hydrated) return;
+    if (!form.topic.trim()) { setError(uiLang === "my" ? "ခေါင်းစဉ် အရင်ထည့်ပါ။" : "Please enter a video topic first."); return; }
+    const signal = acquireAiSignal();
     setBusy("screenplays"); setError(""); setNotice("");
     try {
-      const raw = await generateJson<unknown>(apiKey.trim(), geminiModel, screenplayRequest(form), form.referenceImages);
+      const raw = await generateJson<unknown>(geminiModel, screenplayRequest(form), form.referenceImages, signal);
+      if (signal.aborted) return;
       let choices = screenplayChoicesSchema.parse(raw).choices;
+      if (choices.length < 3) {
+        const missingCount = 3 - choices.length;
+        setNotice(uiLang === "my"
+          ? `ဇာတ်ညွှန်း ${choices.length} မျိုးရထားပါပြီ — ကျန် ${missingCount} မျိုးကို ဆက်ဖြည့်နေပါတယ်…`
+          : `Received ${choices.length} screenplay option(s) — generating ${missingCount} more to complete 3…`);
+        try {
+          const completionRaw = await generateJson<unknown>(
+            geminiModel,
+            screenplayCompletionRequest(form, choices, missingCount),
+            form.referenceImages,
+            signal,
+          );
+          if (signal.aborted) return;
+          const extraChoices = screenplayChoicesSchema.parse(completionRaw).choices;
+          const seenScripts = new Set(choices.map((c) => c.screenplay.trim()));
+          for (const extra of extraChoices) {
+            if (choices.length >= 3) break;
+            const trimmed = extra.screenplay.trim();
+            if (!seenScripts.has(trimmed)) {
+              choices.push(extra);
+              seenScripts.add(trimmed);
+            }
+          }
+          choices = choices.slice(0, 3);
+        } catch (completionError) {
+          if (isAbortError(completionError) || signal.aborted) throw completionError;
+          // Graceful fallback: keep the 1–2 valid screenplay choice(s) already returned instead of failing.
+        }
+      }
       const invalidIndexes = choices.map((choice, index) => screenplayCompletenessIssues(choice.screenplay, form).length ? index : -1).filter(index => index >= 0);
       if (invalidIndexes.length) {
-        setNotice("ဇာတ်ညွှန်းအရှည်နဲ့ scene အရေအတွက်ကို ပြန်ညှိနေပါတယ်…");
+        setNotice(uiLang === "my" ? "ဇာတ်ညွှန်းအရှည်နဲ့ scene အရေအတွက်ကို ပြန်ညှိနေပါတယ်…" : "Adjusting screenplay length and scene count…");
         const repairRaw = await generateJson<unknown>(
-          apiKey.trim(),
           geminiModel,
           screenplayRepairRequest(form, choices, invalidIndexes),
           form.referenceImages,
+          signal,
         );
+        if (signal.aborted) return;
         const repairs = screenplayRepairSchema.parse(repairRaw).repairs;
         const repairedByIndex = new Map<number, (typeof repairs)[number]>();
         for (const repair of repairs) {
@@ -334,112 +759,172 @@ function App() {
           return { title: choice.title, screenplay: repair.screenplay };
         });
       }
+      if (signal.aborted) return;
       const remainingIssues = choices.map((choice, index) => ({ index, title: choice.title, issues: screenplayCompletenessIssues(choice.screenplay, form) })).filter(item => item.issues.length);
       if (remainingIssues.length) {
         const expected = requiredScreenplaySceneCount(form);
         throw new Error("Gemini still returned incomplete scripts after an automatic repair. For " + form.targetDuration + "s at " + form.clipDuration + "s per clip, each screenplay needs exactly " + expected + " numbered scenes. No incomplete screenplay was saved. Please try again or select a model that can generate longer text.");
       }
-      await preserveCurrentProject();
+      await preserveCurrentProject({ bestEffort: true });
       remember("Before new screenplay choices");
       setScreenplay({ choices: choices.map(c => ({ ...c, id: makeId(), versions: [] })), selectedId: "" });
-      setConcepts([]); setSelectedConceptId(""); setStep("concepts");
-      setNotice("ဇာတ်ညွှန်း ၃ မျိုးရပါပြီ။ တစ်မျိုးရွေးပြီး ဖတ်၊ ပြင်၊ အတည်ပြုပါ။ နောက်အဆင့်ကို အလိုအလျောက် မသွားပါ။");
-    } catch (caught) { setError(caught instanceof Error ? caught.message : "Could not write screenplays."); }
-    finally { setBusy(null); }
+      setStep("screenplay");
+      const countTextMy = choices.length === 3 ? "၃" : String(choices.length);
+      setNotice(
+        form.promptMode === "english"
+          ? (uiLang === "my"
+            ? `English prompt အတွက် ဇာတ်ညွှန်း ${countTextMy} မျိုးရပါပြီ။ တစ်မျိုးရွေးပြီး အတည်ပြုပါ။`
+            : `Generated ${choices.length} screenplay option${choices.length === 1 ? "" : "s"} for direct English prompts. Pick one to review and approve.`)
+          : (uiLang === "my"
+            ? `ဇာတ်ညွှန်း ${countTextMy} မျိုးရပါပြီ။ တစ်မျိုးရွေးပြီး ဖတ်၊ ပြင်၊ အတည်ပြုပါ။ နောက်အဆင့်ကို အလိုအလျောက် မသွားပါ။`
+            : `Generated ${choices.length} screenplay option${choices.length === 1 ? "" : "s"}. Pick one to read, edit, and approve before advancing.`),
+      );
+    } catch (caught) {
+      if (!isAbortError(caught) && !signal.aborted) {
+        setError(formatUserFacingError(
+          caught,
+          uiLang,
+          uiLang === "my" ? "ဇာတ်ညွှန်း မထုတ်နိုင်ပါ။ ထပ်မံကြိုးစားကြည့်ပါ။" : "Could not write screenplays.",
+        ));
+      }
+    } finally {
+      if (aiAbortRef.current?.signal === signal) aiAbortRef.current = null;
+      setBusy(null);
+    }
   };
   const startFromExistingScreenplay = async () => {
     if (busy || !hydrated) return;
     const normalized = normalizeExistingScreenplay(existingScreenplayDraft.trim());
-    if (!normalized) { setError("ရှိပြီးသား screenplay စာသားကို အရင်ထည့်ပါ။"); return; }
-    if (normalized.length > 100000) { setError("Screenplay က စာလုံး 100,000 ထက်ကျော်နေပါတယ်။ ဖိုင်/စာသားကို အပိုင်းလိုက်တိုအောင် ပြင်ပါ။"); return; }
+    if (!normalized) { setError(uiLang === "my" ? "ရှိပြီးသား screenplay စာသားကို အရင်ထည့်ပါ။" : "Paste your existing screenplay text first."); return; }
+    if (normalized.length > 100000) { setError(uiLang === "my" ? "Screenplay က စာလုံး 100,000 ထက်ကျော်နေပါတယ်။ ဖိုင်/စာသားကို အပိုင်းလိုက်တိုအောင် ပြင်ပါ။" : "Screenplay exceeds 100,000 characters. Please shorten or split the script."); return; }
     const sceneCount = screenplaySceneCount(normalized);
-    if (!sceneCount) { setError("Scene heading မတွေ့ပါ။ အခန်းတစ်ခုစီကို INT. / EXT. နဲ့စပါ၊ သို့မဟုတ် ၁။ / 1. နံပါတ်ထည့်ပါ။"); return; }
+    if (!sceneCount) { setError(uiLang === "my" ? "Scene heading မတွေ့ပါ။ အခန်းတစ်ခုစီကို INT. / EXT. နဲ့စပါ၊ သို့မဟုတ် ၁။ / 1. နံပါတ်ထည့်ပါ။" : "No scene headings found. Start each scene with INT. / EXT. or numbered headings like 1."); return; }
     try {
       await preserveCurrentProject();
       const id = makeId();
-      const title = existingScreenplayTitle.trim().slice(0, 120) || form.topic.trim() || "ကိုယ်ပိုင်ဇာတ်ညွှန်း";
+      const title = existingScreenplayTitle.trim().slice(0, 120) || form.topic.trim() || (uiLang === "my" ? "ကိုယ်ပိုင်ဇာတ်ညွှန်း" : "Custom Screenplay");
       const choice = { id, title, screenplay: normalized, versions: [], sourceType: "existing" as const };
       if (!form.topic.trim()) setForm((current) => ({ ...current, topic: title }));
       setScreenplay({ choices: [choice], selectedId: id });
-      setConcepts([]); setSelectedConceptId(""); setStoryboard(null); setStep("concepts");
-      setNotice("ရှိပြီးသား screenplay ကို အသုံးပြုလိုက်ပါပြီ။ မူရင်းဇာတ်ညွှန်းကို ပြန်ရေးမထားပါ။ " + sceneCount + " scenes ကို တိုက်ရိုက် inventory ထုတ်နိုင်ပါပြီ။");
+      setStoryboard(null); setStep("screenplay");
+      setNotice(uiLang === "my"
+        ? "ရှိပြီးသား screenplay ကို အသုံးပြုလိုက်ပါပြီ။ မူရင်းဇာတ်ညွှန်းကို ပြန်ရေးမထားပါ။ " + sceneCount + " scenes ကို တိုက်ရိုက် inventory ထုတ်နိုင်ပါပြီ။"
+        : "Loaded your existing screenplay without rewriting it. Extract references & scenes for " + sceneCount + " scene(s) next.");
       setError("");
     } catch (caught) {
-      setError("Screenplay အသစ်မဖွင့်နိုင်ပါ။ လက်ရှိ project ကို မပျက်စေရန် မပြောင်းထားပါ။ " + (caught instanceof Error ? caught.message : "Please retry."));
+      setError((uiLang === "my" ? "Screenplay အသစ်မဖွင့်နိုင်ပါ။ လက်ရှိ project ကို မပျက်စေရန် မပြောင်းထားပါ။ " : "Could not open screenplay; your current project is preserved. ") + (caught instanceof Error ? caught.message : "Please retry."));
     }
   };
 
-  const generateStoryboard = async (concept: VideoConcept) => {
-    if (!hydrated || busy) return;
-    if (storyboard?.scenes.some((scene) => scene.locked)) { setError("Unlock approved scenes before rebuilding the storyboard."); return; }
-    remember("Before rebuilding storyboard");
-    setError(""); setNotice("");
-    if (!requireKey()) return;
-    setBusy("storyboard"); setSelectedConceptId(concept.id);
-    try {
-      const result = await generateJson<Storyboard>(apiKey.trim(), geminiModel.trim() || DEFAULT_GEMINI_MODEL, buildStoryboardPrompt(form, concept) + "\nDRAFT REVIEW MODE: Override English-output instructions above. Write ALL descriptive scene fields and flowPrompt in Burmese so the user can edit them first. Keep JSON keys, IDs, enum values and timestamps unchanged. Keep voiceover in the requested spoken language. Do not translate to English yet.", form.referenceImages);
-      if (!Array.isArray(result.scenes) || !result.scenes.length) throw new Error("The response didn't include scenes. Try again or shorten your brief.");
-      let scenes: Scene[] = result.scenes.map((scene, index) => ({
-        ...scene, backgroundAngle: ["A", "B", "C", "D"].includes(scene.backgroundAngle || "") ? scene.backgroundAngle : "A", id: makeId(), sceneNumber: Number(scene.sceneNumber) || index + 1,
-        title: scene.title || "Scene " + (index + 1), durationSeconds: Number(scene.durationSeconds) || form.clipDuration,
-        objective: scene.objective || "", visualDescription: scene.visualDescription || "",
-        shotSize: scene.shotSize || "", cameraMovement: scene.cameraMovement || "",
-        lighting: scene.lighting || "", mood: scene.mood || "", action: scene.action || "",
-        flowPrompt: scene.flowPrompt || "", voiceover: scene.voiceover || "",
-        onscreenText: scene.onscreenText || "", audioNotes: scene.audioNotes || form.audioPolicy,
-        transition: scene.transition || "Cut", referenceAssets: Array.isArray(scene.referenceAssets) ? scene.referenceAssets : [],
-        negativePrompt: scene.negativePrompt || "", openingFrame: scene.openingFrame || "",
-        finalFrame: scene.finalFrame || "", handoff: scene.handoff === "CONTINUATION" ? "CONTINUATION" : "CUT",
-      }));
-      const built: Storyboard = {
-        ...result, scenes, referencePlan: undefined, promptLanguage: "my", englishJson: undefined, englishSource: undefined,
-        continuityRules: Array.isArray(result.continuityRules) ? result.continuityRules : [],
-        productionNotes: Array.isArray(result.productionNotes) ? result.productionNotes : [],
-      };
-      setStoryboard(built);
-      setStep("storyboard");
-      await createReferences(built);
-    } catch (caught) { setNotice(""); setError(caught instanceof Error ? caught.message : "Couldn't build the storyboard. Please try again."); }
-    finally { setBusy(null); }
-  };
-
   const makeBurmeseDraft = async () => {
-    if (!storyboard || busy || !requireKey()) return;
+    if (!storyboard || busy) return;
+    const signal = acquireAiSignal();
     setBusy("translation"); setError("");
     try {
-      const raw = await generateJson<unknown>(apiKey.trim(), geminiModel, "Translate all descriptive fields of this storyboard and reference prompts into Burmese for editing. Return the entire same JSON structure. Preserve IDs, scene order, timing, technical enum values, exact dialogue/voiceover/captions and reference links. Do not add or remove content.\n" + JSON.stringify(translationPayload(storyboard)));
+      const raw = await generateJson<unknown>(geminiModel, "Translate all descriptive fields of this storyboard and reference prompts into Burmese for editing. Return the entire same JSON structure. Preserve IDs, scene order, timing, technical enum values, exact dialogue/voiceover and reference links. Keep onscreenText and backgroundMusic as empty strings \"\" and never add captions, subtitles, background music, musical scores, or instrumental tunes. Do not add or remove content.\n" + JSON.stringify(translationPayload(storyboard)), [], signal);
+      if (signal.aborted) return;
       const draft = validateTranslation(raw, storyboard);
       remember("Before Burmese draft conversion");
       setStoryboard({ ...draft, promptLanguage: "my" });
-    } catch (caught) { setError(caught instanceof Error ? caught.message : "Could not create Burmese draft."); }
-    finally { setBusy(null); }
+    } catch (caught) {
+      if (!isAbortError(caught) && !signal.aborted) {
+        setError(formatUserFacingError(caught, uiLang, "Could not create Burmese draft."));
+      }
+    } finally {
+      if (aiAbortRef.current?.signal === signal) aiAbortRef.current = null;
+      setBusy(null);
+    }
   };
   const translateDraft = async () => {
-    if (!storyboard || busy || !hydrated || !requireKey()) return;
+    if (!storyboard || busy || !hydrated) return;
+    const signal = acquireAiSignal();
     setBusy("translation"); setError("");
     try {
       const draft = materializeFullPrompts(storyboard, form);
-      const raw = await generateJson<unknown>(apiKey.trim(), geminiModel, translationPrompt(draft));
-      const english = validateTranslation(raw, draft);
+      const pretranslatedRefs = collectPretranslatedReferences(draft, screenplay, form);
+      const reusedCount = Object.keys(pretranslatedRefs).length;
+      const raw = await generateJson<unknown>(geminiModel, translationPrompt(draft, pretranslatedRefs), [], signal);
+      if (signal.aborted) return;
+      const english = validateTranslation(raw, draft, pretranslatedRefs);
       setStoryboard({ ...draft, englishJson: JSON.stringify(english), englishSource: draftSource(draft, form) });
-      setNotice("English prompt ပြောင်းပြီးပါပြီ။ Copy / ZIP download လုပ်နိုင်ပါပြီ။");
-    } catch (caught) { setError(caught instanceof Error ? caught.message : "Translation failed. Your Burmese draft is preserved."); }
-    finally { setBusy(null); }
+      setNotice(
+        uiLang === "my"
+          ? (reusedCount > 0
+            ? "English prompt ပြောင်းပြီးပါပြီ (Step 2 မှာ ပြောင်းထားပြီးသား Reference " + reusedCount + " ခုကို API ထပ်မခေါ်ဘဲ ပြန်သုံးထားပါတယ်)။ Copy / ZIP download လုပ်နိုင်ပါပြီ။"
+            : "English prompt ပြောင်းပြီးပါပြီ။ Copy / ZIP download လုပ်နိုင်ပါပြီ။")
+          : (reusedCount > 0
+            ? "Translated to English prompts (" + reusedCount + " pre-translated reference(s) reused with zero extra API calls). Ready to Copy or Download ZIP."
+            : "Translated to English prompts. Ready to Copy or Download ZIP."),
+      );
+    } catch (caught) {
+      if (!isAbortError(caught) && !signal.aborted) {
+        setError(formatUserFacingError(caught, uiLang, "Translation failed. Your Burmese draft is preserved."));
+      }
+    } finally {
+      if (aiAbortRef.current?.signal === signal) aiAbortRef.current = null;
+      setBusy(null);
+    }
   };
   const createReferences = async (board: Storyboard) => {
+    const signal = acquireAiSignal();
     stopAssets.current = false; setBusy("assets"); setError("");
     try {
-      const result = await prepareAutomaticAssets(board, form, projectId, apiKey.trim(), geminiModel, setStoryboard, setAssetProgress, () => stopAssets.current, true);
+      const result = await prepareAutomaticAssets(board, form, projectId, geminiModel, setStoryboard, setAssetProgress, () => stopAssets.current, true, signal);
+      if (signal.aborted) return;
       refreshAssets();
       if (result.failed.length) setError(result.failed.join("\n"));
-      setNotice(board.promptLanguage === "my" ? "မြန်မာမူကြမ်းရပါပြီ။ စစ်ပြီးပြင်ပါ။ စိတ်ကြိုက်ဖြစ်မှ English ပြောင်းပါ။" : "Prompt package ready: create the reference images first, then follow the scene image and video instructions in Flow.");
-    } catch (caught) { setError(caught instanceof Error ? caught.message : "Could not prepare references."); }
-    finally { setBusy(null); setAssetProgress(""); }
+      setNotice(board.promptLanguage === "my"
+        ? (uiLang === "my" ? "မြန်မာမူကြမ်းရပါပြီ။ စစ်ပြီးပြင်ပါ။ စိတ်ကြိုက်ဖြစ်မှ English ပြောင်းပါ။" : "Burmese draft ready. Review and edit, then translate to English when finalized.")
+        : "Prompt package ready: create the reference images first, then follow the scene image and video instructions in Flow.");
+    } catch (caught) {
+      if (!isAbortError(caught) && !signal.aborted) {
+        setError(formatUserFacingError(caught, uiLang, "Could not prepare references."));
+      }
+    } finally {
+      if (aiAbortRef.current?.signal === signal) aiAbortRef.current = null;
+      setBusy(null);
+      setAssetProgress("");
+    }
   };
   const retryReferences = async () => {
-    if (!storyboard || busy || !hydrated || !requireKey()) return;
+    if (!storyboard || busy || !hydrated) return;
     remember("Before preparing reference prompts");
     await createReferences(storyboard);
+  };
+  const generateBRolls = async () => {
+    if (!storyboard || busy || !hydrated) return;
+    const activeModel = geminiModel.trim() || DEFAULT_GEMINI_MODEL;
+    const signal = acquireAiSignal();
+    remember("Before generating B-Roll prompts");
+    setBusy("broll");
+    setError("");
+    try {
+      const raw = await generateJson(
+        activeModel,
+        bRollRequest(storyboard, form),
+        form.referenceImages.slice(0, 4),
+        signal,
+      );
+      if (signal.aborted) return;
+      const locked = (storyboard.bRolls || []).filter((clip) => clip.locked);
+      const updated = applyGeneratedBRollsToBoard(raw, storyboard, form, locked);
+      setStoryboard(updated);
+      const generatedCount = Math.max(0, (updated.bRolls?.length || 0) - locked.length);
+      const firstNew = updated.bRolls?.[locked.length] ?? updated.bRolls?.[0];
+      if (firstNew) setActiveBRollId(firstNew.id);
+      setNotice(
+        uiLang === "my"
+          ? `B-Roll prompt ${generatedCount} ခု ထုတ်ပေးပြီးပါပြီ (Copy နှင့် ZIP export ထဲတွင်လည်း အလိုအလျောက် ပါဝင်ပါမည်)။`
+          : `Generated ${generatedCount} B-Roll prompt(s) (automatically included in Copy & ZIP exports).`,
+      );
+    } catch (caught) {
+      if (!isAbortError(caught) && !signal.aborted) {
+        setError(formatUserFacingError(caught, uiLang, "Could not generate B-Roll prompts."));
+      }
+    } finally {
+      if (aiAbortRef.current?.signal === signal) aiAbortRef.current = null;
+      setBusy(null);
+    }
   };
   const downloadFlowScenes = async () => {
     if (!storyboard || busy) return;
@@ -449,7 +934,11 @@ function App() {
       const url = URL.createObjectURL(blob); const link = document.createElement("a");
       link.href = url; link.download = fileSlug(storyboard.projectTitle) + "-flow-scenes.zip"; link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setNotice("Flow prompt package downloaded: references, scene images, video prompts and instructions.");
+      setNotice(
+        uiLang === "my"
+          ? "Flow ZIP အပြည့်အစုံ (references, scenes, shots, b-roll နှင့် flow-tool-bundle.json) ကို Download လုပ်ပြီးပါပြီ။"
+          : "Downloaded Complete Flow ZIP (references, scenes, shots, b-roll & flow-tool-bundle.json).",
+      );
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Download failed."); }
     finally { setBusy(null); }
   };
@@ -459,8 +948,17 @@ function App() {
     if (coalesce && lastEdit.current.label === label && Date.now() - lastEdit.current.time < 15000) return;
     setHistory((items) => {
       const next = checkpoint(items, { ...storyboard, scenes: storyboard.scenes.map((scene) => ({ ...scene, assetIds: scene.assetIds ?? sceneReferences(scene, projectAssets).map((asset) => asset.id) })) }, label);
-      next[0].concept = selectedConcept ? structuredClone(selectedConcept) : undefined;
       next[0].form = structuredClone(stripImages(form));
+      if (screenplay) {
+        const clonedWorkflow = structuredClone(screenplay);
+        clonedWorkflow.choices = clonedWorkflow.choices.map((choice) => ({
+          ...choice,
+          polishCandidate: undefined,
+          polishFor: undefined,
+          versions: [],
+        }));
+        next[0].screenplay = clonedWorkflow;
+      }
       return next;
     });
     lastEdit.current = { label, time: Date.now() };
@@ -469,16 +967,110 @@ function App() {
     if (busy || !hydrated || storyboard?.scenes.find((scene) => scene.id === id)?.locked) return;
     remember("Before editing scene " + (storyboard?.scenes.find((scene) => scene.id === id)?.sceneNumber || ""), true);
     const original = storyboard?.scenes.find((scene) => scene.id === id);
-    if (patch.locked && original) patch.assetIds = sceneReferences(original, projectAssets).map((asset) => asset.id);
-    setStoryboard((current) => current ? patchScene(current, id, patch) : current);
+    const nextPatch: Partial<Scene> = { ...patch };
+    if (nextPatch.locked && original) nextPatch.assetIds = sceneReferences(original, projectAssets).map((asset) => asset.id);
+    const metadataOnlyKeys = new Set(["locked", "flowDone", "reviewStatus", "reviewNotes", "assetIds", "fullImagePrompt", "fullVideoPrompt", "fullPromptSource"]);
+    if (Object.keys(patch).some((key) => !metadataOnlyKeys.has(key))) {
+      nextPatch.fullImagePrompt = undefined;
+      nextPatch.fullVideoPrompt = undefined;
+      nextPatch.fullPromptSource = undefined;
+    }
+    setStoryboard((current) => current ? patchScene(current, id, nextPatch) : current);
+  };
+  const handleToggleSceneFlowDone = (sceneId: string) => {
+    if (busy || !hydrated) return;
+    setStoryboard((current) => (current ? toggleSceneFlowDone(current, sceneId) : current));
+  };
+  const handleToggleRefFlowDone = (refId: string) => {
+    if (busy || !hydrated) return;
+    setStoryboard((current) => (current ? toggleReferenceFlowDone(current, refId) : current));
+  };
+  const handleResetFlowChecklist = () => {
+    if (busy || !hydrated) return;
+    setStoryboard((current) => (current ? resetFlowChecklist(current) : current));
+    setNotice(uiLang === "my" ? "Flow မှတ်တမ်း အမှတ်အသားအားလုံးကို ဖြုတ်လိုက်ပါပြီ။" : "Cleared all Flow checklist checkmarks.");
+  };
+  const copyAndNextScene = async (scene: Scene) => {
+    if (!storyboard) return;
+    const text = promptWithReferences({ ...scene, flowPrompt: sceneVideoPrompt(scene, storyboard, form) }, projectAssets);
+    const currentIndex = storyboard.scenes.findIndex((item) => item.id === scene.id);
+    const nextScene = currentIndex >= 0 ? storyboard.scenes[currentIndex + 1] : undefined;
+    const padded = String(scene.sceneNumber).padStart(2, "0");
+    const toastMessage = uiLang === "my"
+      ? `Scene ${padded} Video Prompt Copy ယူပြီးပါပြီ ✓`
+      : `Copied Scene ${padded} Video Prompt ✓`;
+    const copiedOk = await copyToClipboard(text, toastMessage);
+    if (!copiedOk) {
+      setError(uiLang === "my" ? "Clipboard မရပါ။ Prompt box မှ တိုက်ရိုက် Copy လုပ်ပါ။" : "Clipboard access is unavailable here. Copy directly from the prompt box.");
+      return;
+    }
+    setCopied("Scene " + scene.sceneNumber + " prompt");
+    window.setTimeout(() => setCopied(""), 2000);
+    if (nextScene) {
+      setInspectorSceneId(nextScene.id);
+      setNotice(
+        uiLang === "my"
+          ? `Scene ${scene.sceneNumber} prompt Copy ယူပြီး Scene ${nextScene.sceneNumber} သို့ ရွှေ့ပြီးပါပြီ။`
+          : `Copied Scene ${scene.sceneNumber} prompt and moved to Scene ${nextScene.sceneNumber}.`,
+      );
+    } else {
+      setNotice(
+        uiLang === "my"
+          ? `နောက်ဆုံး Scene ${scene.sceneNumber} prompt ကို Copy ယူပြီးပါပြီ။`
+          : `Copied final Scene ${scene.sceneNumber} prompt.`,
+      );
+    }
+  };
+  const updateBurmeseDraft = (next: Storyboard) => {
+    if (busy || !hydrated || !storyboard) return;
+    const changedScenes = next.scenes.filter((nextScene, index) => {
+      const prevScene = storyboard.scenes[index];
+      return !prevScene || prevScene.id !== nextScene.id || JSON.stringify(prevScene) !== JSON.stringify(nextScene);
+    });
+    if (changedScenes.length === 1) {
+      const nextScene = changedScenes[0];
+      const prevScene = storyboard.scenes.find((item) => item.id === nextScene.id);
+      if (prevScene && prevScene.locked !== nextScene.locked) {
+        remember(prevScene.locked ? "Before unlocking scene " + prevScene.sceneNumber : "Before locking scene " + prevScene.sceneNumber);
+      } else {
+        remember("Before editing Burmese draft scene " + nextScene.sceneNumber, true);
+      }
+    } else if (changedScenes.length > 1) {
+      remember("Before updating Burmese draft scenes");
+    } else if (JSON.stringify(storyboard.referencePlan ?? []) !== JSON.stringify(next.referencePlan ?? [])) {
+      remember("Before editing Burmese draft references", true);
+    } else if (JSON.stringify(storyboard.bRolls ?? []) !== JSON.stringify(next.bRolls ?? [])) {
+      remember("Before editing B-Roll", true);
+    } else {
+      remember("Before editing Burmese draft", true);
+    }
+    setStoryboard(next);
   };
   const regenerateScenes = async (ids: string[]) => {
-    if (!storyboard || !selectedConcept || busy || !requireKey()) return;
+    if (!storyboard || busy || !hydrated) return;
     const queue = storyboard.scenes.filter((scene) => ids.includes(scene.id) && !scene.locked);
     if (!queue.length) { setNotice("Select an unlocked scene first."); return; }
+    const signal = acquireAiSignal();
     remember("Before regenerating " + queue.length + " scene(s)");
-    setBusy("scene-batch"); setError(""); let failed = 0;
-    for (const scene of queue) {
+    setBusy(queue.length === 1 ? queue[0].id : "scene-batch"); setError(""); let failed = 0;
+    let workingBoard = storyboard;
+    const activeModel = geminiModel.trim() || DEFAULT_GEMINI_MODEL;
+
+    const applySceneUpdate = (sceneId: string, candidate: Scene) => {
+      const regeneratedPatch: Partial<Scene> = {
+        ...candidate,
+        reviewStatus: "draft",
+        fullImagePrompt: undefined,
+        fullVideoPrompt: undefined,
+        fullPromptSource: undefined,
+      };
+      workingBoard = patchScene(workingBoard, sceneId, regeneratedPatch);
+      setStoryboard((current) => current ? patchScene(current, sceneId, regeneratedPatch) : current);
+    };
+
+    const regenerateSingle = async (queuedScene: Scene): Promise<"ok" | "failed" | "fatal" | "aborted"> => {
+      if (signal.aborted) return "aborted";
+      const scene = workingBoard.scenes.find((item) => item.id === queuedScene.id) ?? queuedScene;
       try {
         const linked = sceneReferences(scene, projectAssets);
         const refs = [...linked.map(assetAsReference), ...form.referenceImages];
@@ -486,30 +1078,113 @@ function App() {
         let candidate = scene;
         let remaining: string[] = [];
         for (let attempt = 0; attempt < 2; attempt++) {
-          const prompt = buildSceneRepairPrompt(form, selectedConcept, candidate, storyboard) +
-            "\nCompleteness requirements: Return a standalone English Flow prompt with 100-180 words, the required first-line text policy, at least two chronological time ranges beginning at 00:00 and reaching the full clip duration, clear opening and final frames, complete camera/action/background instructions, audio direction, SFX and background music. Fill all scene fields. Do not return a partial object." +
+          if (signal.aborted) return "aborted";
+          const prompt = buildSceneRepairPrompt(form, candidate, workingBoard, screenplay) +
+            "\nCompleteness requirements: Return a standalone English Flow prompt with 100-180 words, the required first-line text policy, at least two chronological time ranges beginning at 00:00 and reaching the full clip duration, clear opening and final frames, complete camera/action/background instructions, audio direction and realistic SFX only (strictly NO background music, NO musical score, NO instrumental track, and NO on-screen text/subtitles). Set onscreenText and backgroundMusic to \"\". Fill all other scene fields. Do not return a partial object." +
             "\nIssues identified after the previous attempt: " + (remaining.length ? remaining.join(", ") : "None identified yet; follow every requirement carefully.") +
             "\nReference registry: " + linked.map((asset) => assetHandle(asset) + " = " + asset.title).join("; ");
-          const result = await generateJson<{ scene: Partial<Scene> }>(
-            apiKey.trim(), geminiModel.trim() || DEFAULT_GEMINI_MODEL, prompt, refs,
-          );
+          const result = await generateJson<{ scene: Partial<Scene> }>(activeModel, prompt, refs, signal);
+          if (signal.aborted) return "aborted";
           if (!result.scene || typeof result.scene.flowPrompt !== "string" || !result.scene.flowPrompt.trim()) {
             throw new Error("No updated scene prompt returned.");
           }
-          candidate = {
+          candidate = normalizeRegeneratedScene({
             ...candidate, ...sceneRepairPatch(result.scene),
             id: scene.id, sceneNumber: scene.sceneNumber,
-          };
+          });
           remaining = promptCompletenessIssues(candidate);
           if (!remaining.length) break;
         }
         if (remaining.length) {
           throw new Error("Prompt remains incomplete after two attempts: " + remaining.join(", "));
         }
-        setStoryboard((current) => current ? patchScene(current, scene.id, { ...candidate, reviewStatus: "draft" }) : current);
-      } catch (caught) { failed++; setError("Scene " + scene.sceneNumber + ": " + (caught instanceof Error ? caught.message : "Generation failed.")); }
+        applySceneUpdate(scene.id, candidate);
+        return "ok";
+      } catch (caught) {
+        if (isAbortError(caught) || signal.aborted) return "aborted";
+        failed++;
+        setError("Scene " + scene.sceneNumber + ": " + (caught instanceof Error ? caught.message : "Generation failed."));
+        return isFatalBatchApiError(caught) ? "fatal" : "failed";
+      }
+    };
+
+    // Batch 3+ unlocked scenes into chunks of up to 6 scenes per API call to save Gemini quota.
+    if (queue.length >= 3) {
+      const BATCH_SIZE = 6;
+      let abortedByFatalError = false;
+      for (let start = 0; start < queue.length; start += BATCH_SIZE) {
+        if (signal.aborted) break;
+        const chunk = queue.slice(start, start + BATCH_SIZE).map(
+          (queuedScene) => workingBoard.scenes.find((item) => item.id === queuedScene.id) ?? queuedScene,
+        );
+        const fallbackScenes: Scene[] = [];
+        try {
+          const result = await generateJson<{ scenes?: Array<Partial<Scene> & { id?: string; sceneNumber?: number }> }>(
+            activeModel,
+            buildBatchSceneRepairPrompt(form, chunk, workingBoard, screenplay),
+            form.referenceImages.slice(0, 4),
+            signal,
+          );
+          if (signal.aborted) break;
+          const returned = Array.isArray(result?.scenes) ? result.scenes : [];
+          for (const scene of chunk) {
+            const matched = returned.find((item) => item?.id === scene.id || item?.sceneNumber === scene.sceneNumber);
+            if (!matched || typeof matched.flowPrompt !== "string" || !matched.flowPrompt.trim()) {
+              fallbackScenes.push(scene);
+              continue;
+            }
+            const candidate = normalizeRegeneratedScene({
+              ...scene, ...sceneRepairPatch(matched),
+              id: scene.id, sceneNumber: scene.sceneNumber,
+            });
+            if (promptCompletenessIssues(candidate).length) {
+              fallbackScenes.push(scene);
+            } else {
+              applySceneUpdate(scene.id, candidate);
+            }
+          }
+        } catch (caught) {
+          if (isAbortError(caught) || signal.aborted) break;
+          if (isFatalBatchApiError(caught)) {
+            setError(caught instanceof Error ? caught.message : "Generation failed.");
+            failed += queue.length - start;
+            abortedByFatalError = true;
+            break;
+          }
+          fallbackScenes.push(...chunk);
+        }
+        for (let idx = 0; idx < fallbackScenes.length; idx++) {
+          const outcome = await regenerateSingle(fallbackScenes[idx]);
+          if (outcome === "aborted") {
+            abortedByFatalError = true;
+            break;
+          }
+          if (outcome === "fatal") {
+            const remainingInFallback = fallbackScenes.length - idx - 1;
+            const remainingLaterChunks = Math.max(0, queue.length - (start + chunk.length));
+            failed += remainingInFallback + remainingLaterChunks;
+            abortedByFatalError = true;
+            break;
+          }
+        }
+        if (abortedByFatalError) break;
+      }
+    } else {
+      for (let idx = 0; idx < queue.length; idx++) {
+        const outcome = await regenerateSingle(queue[idx]);
+        if (outcome === "aborted") break;
+        if (outcome === "fatal") {
+          failed += queue.length - idx - 1;
+          break;
+        }
+      }
     }
-    setBusy(null); setNotice((queue.length - failed) + " scene(s) updated; " + failed + " failed. Locked scenes were preserved.");
+
+    if (aiAbortRef.current?.signal === signal) aiAbortRef.current = null;
+    setBusy(null);
+    if (!signal.aborted) {
+      setNotice((queue.length - failed) + " scene(s) updated; " + failed + " failed. Locked scenes were preserved.");
+    }
   };
   const toggleLock = (scene: Scene) => {
     if (busy || !hydrated) return;
@@ -528,19 +1203,118 @@ function App() {
     setStoryboard({ ...storyboard, scenes: [...storyboard.scenes, scene] });
   };
   const removeScene = (scene: Scene) => {
-    if (!storyboard || scene.locked || busy) return;
-    remember("Before deleting scene " + scene.sceneNumber);
-    setStoryboard({ ...storyboard, scenes: storyboard.scenes.filter((item) => item.id !== scene.id).map((item, i) => ({ ...item, sceneNumber: i + 1 })) });
+    if (!storyboard || storyboard.scenes.length <= 1 || scene.locked || busy) return;
+    setPendingDeleteScene(scene);
+  };
+  const confirmRemoveScene = () => {
+    if (!pendingDeleteScene || !storyboard || storyboard.scenes.length <= 1 || pendingDeleteScene.locked || busy) {
+      setPendingDeleteScene(null);
+      return;
+    }
+    const target = pendingDeleteScene;
+    remember("Before deleting scene " + target.sceneNumber);
+    setSelectedSceneIds((ids) => ids.filter((id) => id !== target.id));
+    const updated = deleteScene(storyboard, target.id);
+    setStoryboard(updated);
+    setInspectorSceneId((current) =>
+      current === target.id || !updated.scenes.some((item) => item.id === current)
+        ? (updated.scenes[0]?.id ?? null)
+        : current,
+    );
+    setPendingDeleteScene(null);
+    setNotice(
+      uiLang === "my"
+        ? `Scene ${target.sceneNumber} ကို ဖျက်လိုက်ပါပြီ — မှားဖျက်မိပါက "နောက်ပြန်ဆုတ် (Undo)" နှိပ်ပြီး ချက်ချင်းပြန်ယူနိုင်ပါသည်။`
+        : `Deleted Scene ${target.sceneNumber}. Use Undo anytime to restore it.`,
+    );
+  };
+  const linkStoryboardScenes = (fromScene: Scene, toScene: Scene) => {
+    if (!storyboard || busy || !hydrated) return;
+    const updated = linkAdjacentScenes(storyboard, fromScene.id, toScene.id);
+    if (updated === storyboard) return;
+    remember("Before linking scene " + fromScene.sceneNumber + " to scene " + toScene.sceneNumber);
+    setStoryboard(updated);
+    setNotice("Scene " + fromScene.sceneNumber + " final frame linked to Scene " + toScene.sceneNumber + " opening frame & 00:00 beat.");
+  };
+  const streamlineScenes = () => {
+    if (!storyboard || busy || !hydrated) return;
+    const { storyboard: nextBoard, analysis } = streamlineStoryboardScenes(storyboard, {
+      maxCombinedDurationSeconds: maxMergedSeconds,
+      form,
+    });
+    if (analysis.mergeCount === 0) {
+      setNotice(uiLang === "my" ? "ပေါင်းစည်းရန် ဆင်တူသော ဆက်တိုက် Scene များ မရှိတော့ပါ။" : "No redundant consecutive scenes need merging.");
+      return;
+    }
+    remember("Before merging consecutive similar scenes");
+    setStoryboard(nextBoard);
+    setInspectorSceneId((current) => nextBoard.scenes.some((item) => item.id === current) ? current : nextBoard.scenes[0]?.id || null);
+    setSelectedSceneIds([]);
+    setNotice(uiLang === "my"
+      ? `ဆင်တူသော ဆက်တိုက် Scene ${analysis.mergeCount} ခုကို ပေါင်းစည်းပြီး ${analysis.originalCount} → ${analysis.streamlinedCount} scenes အဖြစ် ကျစ်လျစ်စေပြီးပါပြီ။`
+      : `Merged ${analysis.mergeCount} consecutive scene(s) sharing background, framing, and beat (${analysis.originalCount} → ${analysis.streamlinedCount} scenes).`);
+  };
+  const applyRestoredVersionState = (version: BoardVersion) => {
+    const restoredForm = version.form
+      ? normalizeLoadedForm({ ...stripImages(form), ...version.form }, form.referenceImages)
+      : form;
+    const restoredBoard = structuredClone(version.storyboard);
+    let restoredScreenplay = version.screenplay
+      ? structuredClone(version.screenplay)
+      : screenplay
+        ? structuredClone(screenplay)
+        : undefined;
+    if (restoredScreenplay && !pipelineCurrent(restoredScreenplay, restoredForm, restoredBoard)) {
+      if (inventoryApproved(restoredScreenplay, restoredForm)) {
+        restoredBoard.pipelineSource = inventorySource(restoredScreenplay, restoredForm);
+      } else if (restoredScreenplay.inventory) {
+        const nextScriptSource = scriptSource(restoredScreenplay, restoredForm);
+        restoredScreenplay = {
+          ...restoredScreenplay,
+          approvedScript: nextScriptSource,
+          inventory: { ...restoredScreenplay.inventory, source: nextScriptSource },
+        };
+        const nextInventorySource = inventorySource(restoredScreenplay, restoredForm);
+        restoredScreenplay.approvedInventory = nextInventorySource;
+        restoredBoard.pipelineSource = nextInventorySource;
+      }
+    }
+    if (restoredScreenplay !== screenplay) setScreenplay(restoredScreenplay);
+    setStoryboard(restoredBoard);
+    setSelectedSceneIds([]);
+    setVersionId("");
+    setInspectorSceneId((current) =>
+      restoredBoard.scenes.some((item) => item.id === current) ? current : (restoredBoard.scenes[0]?.id ?? null),
+    );
+    setActiveBRollId((current) =>
+      restoredBoard.bRolls?.some((item) => item.id === current) ? current : (restoredBoard.bRolls?.[0]?.id ?? null),
+    );
+    setStep("storyboard");
+    if (version.form) setForm(restoredForm);
+  };
+  const undoLastAction = () => {
+    if (busy || !hydrated) return;
+    const { version, remaining } = popUndoVersion(history);
+    if (!version) return;
+    lastEdit.current = { label: "", time: 0 };
+    setHistory(remaining);
+    applyRestoredVersionState(version);
+    setError("");
+    setNotice(
+      uiLang === "my"
+        ? `နောက်ပြန်ဆုတ်ပြီးပါပြီ (${version.label})။`
+        : `Undid change (${version.label}).`,
+    );
   };
   const restoreVersion = () => {
     const version = history.find((item) => item.id === versionId);
     if (!version || busy) return;
     if (storyboard?.scenes.some((scene) => scene.locked)) { setError("Unlock scenes before restoring an earlier storyboard."); return; }
-    remember("Before restoring version"); setStoryboard(structuredClone(version.storyboard)); setSelectedSceneIds([]); setStep("storyboard");
-    if (version.concept) { const concept = structuredClone(version.concept); setConcepts((items) => [concept, ...items.filter((item) => item.id !== concept.id)]); setSelectedConceptId(concept.id); }
-    if (version.form) setForm((current) => ({ ...current, ...version.form })); setNotice("Version restored. The replaced storyboard is saved in history.");
+    remember("Before restoring version");
+    applyRestoredVersionState(version);
+    setNotice("Version restored. The replaced storyboard is saved in history.");
   };
-  const snapshotProject = (): SavedProject => ({ id: projectId, title: storyboard?.projectTitle || form.topic, savedAt: new Date().toISOString(), form: stripImages(form), concepts, selectedConceptId, storyboard, screenplay, history });
+  const snapshotProject = (): SavedProject => ({ id: projectId, title: storyboard?.projectTitle || form.topic, savedAt: new Date().toISOString(), form: stripImages(form), concepts: [], selectedConceptId: "", storyboard, screenplay, history });
   const savePreset = () => {
     if (!presetName.trim()) { setError("Enter a preset name first."); return; }
     const { topic: _topic, referenceImages: _refs, ...settings } = form;
@@ -553,7 +1327,7 @@ function App() {
     try {
       const allAssets = await readAssets();
       const linkedIds = new Set([storyboard, ...history.map((item) => item.storyboard)].flatMap((board) => board?.scenes.flatMap((scene) => scene.assetIds || []) || []));
-      const blob = await createArchive({ format: "mm-storyboard", version: 1, project: snapshotProject(), references: form.referenceImages, assets: allAssets.filter((asset) => asset.projectId === projectId || linkedIds.has(asset.id)), presets });
+      const blob = await createArchive({ format: "mm-storyboard", version: 1, project: snapshotProject(), references: form.referenceImages, assets: allAssets.filter((asset) => asset.projectId === projectId || linkedIds.has(asset.id)), presets, savedStyles });
       const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = fileSlug(form.topic) + "-backup.zip"; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setNotice("ZIP backup downloaded with images, versions and presets.");
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Backup failed."); } finally { setBusy(null); }
@@ -572,45 +1346,98 @@ function App() {
         return freshId;
       };
       for (const asset of archive.assets) remapId(asset.id);
-      const importedForm = { ...DEFAULT_FORM, ...archive.project.form, referenceImages: [] };
+      const importedForm = normalizeLoadedForm(archive.project.form, []);
+      const remapWorkflow = (wf: ScreenplayWorkflow | undefined, wfForm: VideoForm): ScreenplayWorkflow | undefined => {
+        if (!wf) return undefined;
+        const cloned = structuredClone(wf);
+        if (cloned.inventory) {
+          cloned.inventory.references = cloned.inventory.references.map((ref) => ({ ...ref, id: remapId(ref.id) }));
+          cloned.inventory.scenes = cloned.inventory.scenes.map((scene) => ({ ...scene, referenceIds: scene.referenceIds.map(remapId) }));
+          if (inventoryApproved(wf, wfForm)) cloned.approvedInventory = inventorySource(cloned, wfForm);
+        }
+        return cloned;
+      };
       const previousWorkflow = archive.project.screenplay;
-      const importedWorkflow = previousWorkflow ? structuredClone(previousWorkflow) : undefined;
-      if (importedWorkflow?.inventory) {
-        importedWorkflow.inventory.references = importedWorkflow.inventory.references.map((ref) => ({ ...ref, id: remapId(ref.id) }));
-        importedWorkflow.inventory.scenes = importedWorkflow.inventory.scenes.map((scene) => ({ ...scene, referenceIds: scene.referenceIds.map(remapId) }));
-        if (previousWorkflow && inventoryApproved(previousWorkflow, importedForm)) importedWorkflow.approvedInventory = inventorySource(importedWorkflow, importedForm);
-      }
-      const remapBoard = (board: Storyboard): Storyboard => ({
-        ...board,
-        referencePlan: board.referencePlan?.map((item) => ({ ...item, id: remapId(item.id) })),
-        scenes: board.scenes.map((scene) => ({ ...scene, assetIds: scene.assetIds?.map(remapId) })),
-      });
+      const importedWorkflow = remapWorkflow(previousWorkflow, importedForm);
+      const remapBoard = (board: Storyboard, boardForm: VideoForm = importedForm): Storyboard => {
+        const remapped: Storyboard = {
+          ...board,
+          referencePlan: board.referencePlan?.map((item) => ({ ...item, id: remapId(item.id) })),
+          scenes: board.scenes.map((scene) => ({ ...scene, assetIds: scene.assetIds?.map(remapId) })),
+          ...(board.bRolls ? { bRolls: board.bRolls.map((clip) => ({ ...clip, referenceIds: clip.referenceIds.map(remapId) })) } : {}),
+        };
+        return {
+          ...remapped,
+          scenes: remapped.scenes.map((scene, index) => {
+            const original = board.scenes[index];
+            const promptWasCurrent = original.fullPromptSource !== undefined
+              && original.fullPromptSource === scenePromptSource(original, board, boardForm);
+            return promptWasCurrent
+              ? { ...scene, fullPromptSource: scenePromptSource(scene, remapped, boardForm) }
+              : scene;
+          }),
+        };
+      };
+      const priorEnglish = archive.project.storyboard ? translatedBoard(archive.project.storyboard, importedForm) : null;
       const remappedStoryboard = archive.project.storyboard ? remapBoard(archive.project.storyboard) : null;
       if (remappedStoryboard && importedWorkflow && pipelineCurrent(previousWorkflow, importedForm, archive.project.storyboard)) {
         remappedStoryboard.pipelineSource = inventorySource(importedWorkflow, importedForm);
-        remappedStoryboard.englishJson = undefined; remappedStoryboard.englishSource = undefined;
+      }
+      if (remappedStoryboard) {
+        if (priorEnglish) {
+          remappedStoryboard.englishJson = JSON.stringify(remapBoard(priorEnglish));
+          remappedStoryboard.englishSource = draftSource(remappedStoryboard, importedForm);
+        } else {
+          remappedStoryboard.englishJson = undefined;
+          remappedStoryboard.englishSource = undefined;
+        }
       }
       const project = {
         ...archive.project,
         screenplay: importedWorkflow,
         id: newId,
         storyboard: remappedStoryboard,
-        history: archive.project.history?.map((version) => ({ ...version, storyboard: remapBoard(version.storyboard) })),
+        history: archive.project.history?.map((version) => {
+          const versionForm = version.form ? normalizeLoadedForm(version.form, []) : importedForm;
+          const remappedVersionWorkflow = remapWorkflow(version.screenplay, versionForm);
+          const remappedVersionBoard = remapBoard(version.storyboard, versionForm);
+          if (remappedVersionWorkflow && pipelineCurrent(version.screenplay, versionForm, version.storyboard)) {
+            remappedVersionBoard.pipelineSource = inventorySource(remappedVersionWorkflow, versionForm);
+          }
+          return {
+            ...version,
+            ...(remappedVersionWorkflow ? { screenplay: remappedVersionWorkflow } : {}),
+            storyboard: remappedVersionBoard,
+          };
+        }),
       };
       await writeAssets(archive.assets.map((asset) => ({ ...asset, handle: assetHandle(asset), id: remapId(asset.id), projectId: newId })));
       if (!await loadProject(project, archive.references)) return;
       setSavedProjects((items) => [project, ...items.filter((item) => item.id !== project.id)]);
       setPresets((items) => [...items, ...archive.presets.filter((preset) => !items.some((item) => item.name === preset.name)).map((preset) => ({ ...preset, id: makeId() }))].slice(0, 50));
+      if (archive.savedStyles?.length) {
+        setSavedStyles((items) => [
+          ...items,
+          ...archive.savedStyles!
+            .filter((stylePreset) => !items.some((existing) => existing.name.toLowerCase() === stylePreset.name.toLowerCase()))
+            .map((stylePreset) => ({ ...stylePreset, id: makeId() })),
+        ].slice(0, 100));
+      }
       setNotice("ZIP restored as a new project. Existing projects are preserved.");
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Could not restore backup."); } finally { setBusy(null); }
   };
 
-  const copyText = async (value: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
+  const copyText = async (value: string, label: string, toastMessage?: string) => {
+    const resolvedToast =
+      toastMessage ??
+      (uiLang === "my" ? `${label} Copy ယူပြီးပါပြီ ✓` : `Copied ${label} ✓`);
+    const copiedOk = await copyToClipboard(value, resolvedToast);
+    if (copiedOk) {
       setCopied(label); setNotice(label + " copied to clipboard.");
       window.setTimeout(() => setCopied(""), 1800);
-    } catch { setError("Clipboard access was blocked. Select the text and copy it manually."); }
+    } else {
+      setError("Clipboard access was blocked. Select the text and copy it manually.");
+    }
   };
 
   const saveProject = async () => {
@@ -618,20 +1445,74 @@ function App() {
     if (!hydrated || !mediaReady) { setError("Reference images are not loaded yet. Please reopen this project before saving."); return; }
     try { await saveReferences(projectId, form.referenceImages); } catch { setError("Could not save reference images. Export a ZIP backup."); return; }
     const saved = snapshotProject();
-    setSavedProjects((current) => [saved, ...current.filter((item) => item.id !== saved.id)]);
-    setNotice("Project saved with reference images, scene locks and version history in this browser.");
+    const next = [saved, ...savedProjects.filter((item) => item.id !== saved.id)];
+    libraryTouchedRef.current = true;
+    try {
+      const persisted = persistSavedProjectsToLocalStorage(next, STORAGE.saved);
+      await saveProjectsToIdb(next);
+      setSavedProjects(next);
+      setNotice(
+        persisted.compacted
+          ? (uiLang === "my"
+            ? "Project ကို IndexedDB Storage ထဲ သိမ်းဆည်းပြီးပါပြီ (မလိုတော့သော project ဟောင်းများကို ဖျက်ပြီး နေရာချဲ့နိုင်ပါသည်)။"
+            : "Project saved to browser IndexedDB library (older copies trimmed from quick cache due to storage size).")
+          : "Project saved with reference images, scene locks and version history in this browser.",
+      );
+    } catch (caught) {
+      await saveProjectsToIdb(next);
+      setError(formatUserFacingError(caught, uiLang, "Browser storage is full. Export a ZIP backup."));
+    }
+  };
+
+  const deleteSavedProject = async (project: SavedProject) => {
+    libraryTouchedRef.current = true;
+    const remaining = savedProjects.filter((item) => item.id !== project.id);
+    setSavedProjects(remaining);
+    if (project.id === projectId) {
+      void saveProjectsToIdb(remaining);
+      setNotice("Removed " + project.title + " from saved projects. Your currently open draft and its images remain intact.");
+      return;
+    }
+    try {
+      const protectedIds = collectReferencedAssetIds([
+        { storyboard, screenplay, history },
+        ...remaining,
+      ]);
+      const allAssets = await readAssets();
+      const orphanAssetIds = allAssets
+        .filter((asset) => asset.projectId === project.id && !protectedIds.has(asset.id))
+        .map((asset) => asset.id);
+      await Promise.all([
+        deleteReferences(project.id),
+        orphanAssetIds.length ? removeAssets(orphanAssetIds) : Promise.resolve(),
+        saveProjectsToIdb(remaining),
+      ]);
+      setNotice("Deleted " + project.title + " and cleaned up its unused browser images.");
+    } catch (caught) {
+      setError("Removed " + project.title + " from the list, but could not clean up all stored images. " + (caught instanceof Error ? caught.message : ""));
+    }
   };
 
   // Persist before switching so the single current-project slot never destroys a draft.
-  const preserveCurrentProject = async () => {
-    if (!form.topic.trim() && !screenplay && !concepts.length && !storyboard && !history.length && !form.referenceImages.length) return;
-    if (!mediaReady) throw new Error("Reference images are not loaded. Reopen this project before switching.");
-    await saveReferences(projectId, form.referenceImages);
-    const saved = snapshotProject();
-    const next = [saved, ...savedProjects.filter((item) => item.id !== saved.id)];
-    // Write first: a quota error must leave the current editor intact.
-    localStorage.setItem(STORAGE.saved, JSON.stringify(next));
-    setSavedProjects(next);
+  const preserveCurrentProject = async (options?: { bestEffort?: boolean }) => {
+    if (!form.topic.trim() && !screenplay && !storyboard && !history.length && !form.referenceImages.length) return;
+    if (!mediaReady) {
+      if (options?.bestEffort) return;
+      throw new Error("Reference images are not loaded. Reopen this project before switching.");
+    }
+    try {
+      await saveReferences(projectId, form.referenceImages);
+      const saved = snapshotProject();
+      const next = [saved, ...savedProjects.filter((item) => item.id !== saved.id)];
+      libraryTouchedRef.current = true;
+      await saveProjectsToIdb(next);
+      // Write compacted mirror to localStorage; if quota overflows, older/heavy entries stay safely in IndexedDB.
+      persistSavedProjectsToLocalStorage(next, STORAGE.saved);
+      setSavedProjects(next);
+    } catch (caught) {
+      if (options?.bestEffort) return;
+      throw caught;
+    }
   };
 
   const loadProject = async (project: SavedProject, references?: ReferenceImage[]) => {
@@ -643,14 +1524,16 @@ function App() {
       const images = references ?? await loadReferences(project.id);
       if (references !== undefined) await saveReferences(project.id, references);
       lastEdit.current = { label: "", time: 0 };
+      const loadedForm = normalizeLoadedForm(project.form, images);
       setProjectId(project.id); setHistory(project.history || []); setSelectedSceneIds([]); setVersionId("");
-      setForm({ ...DEFAULT_FORM, ...project.form, referenceImages: images }); setMediaReady(true);
-      setConcepts(project.concepts); setSelectedConceptId(project.selectedConceptId); setStoryboard(project.storyboard); setScreenplay(project.screenplay);
-      setStep(project.storyboard ? "storyboard" : (project.screenplay || project.concepts.length) ? "concepts" : "brief");
+      setInspectorSceneId(null); setStoryboardView("scenes"); setActiveBRollId(null);
+      setForm(loadedForm); setMediaReady(true); setActiveTemplateId(null);
+      setStoryboard(project.storyboard); setScreenplay(project.screenplay);
+      setStep(project.storyboard && pipelineCurrent(project.screenplay, loadedForm, project.storyboard) ? "storyboard" : project.screenplay ? "screenplay" : "brief");
       setLibraryOpen(false); setNotice("Opened " + project.title + ". Your previous draft is saved in My projects.");
       return true;
     } catch (caught) {
-      setError("Could not switch projects. Your current work is still open. " + (caught instanceof Error ? caught.message : "Check browser storage."));
+      setError("Could not switch projects. Your current work is still open. " + formatUserFacingError(caught, uiLang, "Check browser storage."));
       return false;
     } finally { setHydrated(true); }
   };
@@ -662,300 +1545,537 @@ function App() {
       await preserveCurrentProject();
       setMediaReady(true); lastEdit.current = { label: "", time: 0 };
       setProjectId(makeId()); setHistory([]); setSelectedSceneIds([]); setVersionId("");
-      setForm(DEFAULT_FORM); setScreenplay(undefined); setExistingScreenplayDraft(""); setExistingScreenplayTitle(""); setConcepts([]); setSelectedConceptId(""); setStoryboard(null);
+      setInspectorSceneId(null); setStoryboardView("scenes"); setActiveBRollId(null);
+      setActiveTemplateId(null);
+      setForm(uiLang === "my" ? { ...DEFAULT_FORM, goal: DEFAULT_GOAL_MY, audience: DEFAULT_AUDIENCE_MY } : DEFAULT_FORM);
+      setScreenplay(undefined); setExistingScreenplayDraft(""); setExistingScreenplayTitle(""); setStoryboard(null);
       setStep("brief"); setNotice("Ready for a new topic. Your previous draft is saved in My projects."); setShowAdvanced(false);
     } catch (caught) {
-      setError("Could not save your draft. Your current work is still open. " + (caught instanceof Error ? caught.message : "Export a ZIP backup."));
+      setError("Could not save your draft. Your current work is still open. " + formatUserFacingError(caught, uiLang, "Export a ZIP backup."));
     } finally { setHydrated(true); }
   };
 
-  const boardForExport = (): Storyboard => ({ ...storyboard!, scenes: storyboard!.scenes.map((scene) => ({ ...scene, flowPrompt: promptWithReferences({ ...scene, flowPrompt: sceneVideoPrompt(scene, storyboard!) }, projectAssets), referenceAssets: [...scene.referenceAssets, ...sceneReferences(scene, projectAssets).map((asset) => assetHandle(asset) + " = " + asset.title)] })) });
+  const boardForExport = (target: Storyboard = storyboard!): Storyboard => ({
+    ...target,
+    scenes: target.scenes.map((scene) => ({
+      ...scene,
+      flowPrompt: promptWithReferences({ ...scene, flowPrompt: sceneVideoPrompt(scene, target, form) }, projectAssets),
+      referenceAssets: [...scene.referenceAssets, ...sceneReferences(scene, projectAssets).map((asset) => assetHandle(asset) + " = " + asset.title)],
+    })),
+  });
   const exportMarkdown = () => {
     if (!storyboard) { setError("Generate a storyboard before exporting."); return; }
-    downloadText(fileSlug(storyboard.projectTitle) + ".md", storyboardMarkdown(form, selectedConcept, boardForExport()), "text/markdown;charset=utf-8");
-    setNotice("Markdown storyboard downloaded.");
+    const english = translatedBoard(storyboard, form);
+    const content = english
+      ? [
+        "<!-- MYANMAR DRAFT -->\n\n" + storyboardMarkdown(form, undefined, boardForExport(storyboard)),
+        "<!-- ENGLISH TRANSLATION -->\n\n" + storyboardMarkdown(form, undefined, boardForExport(english)),
+      ].join("\n\n---\n\n")
+      : storyboardMarkdown(form, undefined, boardForExport(storyboard));
+    downloadText(fileSlug(storyboard.projectTitle) + ".md", content, "text/markdown;charset=utf-8");
+    setNotice(english ? "Bilingual Markdown storyboard downloaded (Myanmar + English)." : "Markdown storyboard downloaded.");
   };
   const exportPromptPack = () => {
-    if (!storyboard) { setError("Generate a storyboard before exporting."); return; }
-    const pack = completePromptText(storyboard, form);
+    if (!boardCurrent || !storyboard) { setError(uiLang === "my" ? "Export မလုပ်မီ လက်ရှိဇာတ်ညွှန်းအတွက် Storyboard ကို ထုတ်ပေးပါ။" : "Generate a current storyboard before exporting."); return; }
+    const pack = completePromptTextForExport(storyboard, form);
     downloadText(fileSlug(storyboard.projectTitle || form.topic) + "-google-flow-prompts.txt", pack, "text/plain;charset=utf-8");
-    setNotice("Google Flow prompt pack downloaded.");
+    setNotice(translatedBoard(storyboard, form) ? "Bilingual Google Flow prompt pack downloaded (Myanmar + English)." : "Google Flow prompt pack downloaded.");
   };
 
   const exportJson = () => {
     if (!storyboard) { setError("Generate a storyboard before exporting."); return; }
-    downloadText(fileSlug(storyboard.projectTitle) + ".json", JSON.stringify({ form: stripImages(form), selectedConcept, storyboard: boardForExport() }, null, 2), "application/json;charset=utf-8");
-    setNotice("Storyboard JSON downloaded.");
+    const english = translatedBoard(storyboard, form);
+    const payload = {
+      form: stripImages(form),
+      storyboard: boardForExport(storyboard),
+      ...(english ? { translatedStoryboard: boardForExport(english) } : {}),
+    };
+    downloadText(fileSlug(storyboard.projectTitle) + ".json", JSON.stringify(payload, null, 2), "application/json;charset=utf-8");
+    setNotice(english ? "Bilingual Storyboard JSON downloaded (Myanmar + English)." : "Storyboard JSON downloaded.");
   };
 
   const onImageUpload = async (files: FileList | null) => {
     if (!files?.length || !hydrated) return;
     setError("");
     const available = Math.max(0, 4 - form.referenceImages.length);
-    const selected = Array.from(files).filter((file) => file.type.startsWith("image/")).slice(0, available);
-    if (!selected.length) { setError("Choose image files. Up to four images can be attached per generation."); return; }
-    const converted = await Promise.all(selected.map((file) => new Promise<ReferenceImage>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const dataUrl = String(reader.result ?? "");
-        resolve({ name: file.name, mimeType: file.type, data: dataUrl.split(",")[1] ?? "", previewUrl: dataUrl });
-      };
-      reader.onerror = () => reject(new Error("Could not read " + file.name + "."));
-      reader.readAsDataURL(file);
-    }).catch((caught) => {
-      setError(caught instanceof Error ? caught.message : "Couldn't read an image.");
-      return null;
-    })));
+    if (available === 0) {
+      setError("Up to four reference images can be attached per generation. Remove an image to add another.");
+      return;
+    }
+    const candidates = Array.from(files).slice(0, available);
+    const errors: string[] = [];
+    const converted = await Promise.all(
+      candidates.map((file) =>
+        prepareReferenceImage(file).catch((caught) => {
+          errors.push(caught instanceof Error ? caught.message : "Couldn't read " + file.name + ".");
+          return null;
+        }),
+      ),
+    );
+    const valid = converted.filter((item): item is ReferenceImage => item !== null);
+    if (errors.length) setError(errors[0]);
+    if (!valid.length) return;
     setMediaReady(true);
-    setForm((current) => ({ ...current, referenceImages: [...current.referenceImages, ...converted.filter((item): item is ReferenceImage => item !== null)] }));
+    setForm((current) => ({ ...current, referenceImages: [...current.referenceImages, ...valid].slice(0, 4) }));
   };
 
   const testGeminiSettings = async () => {
-    const key = apiKeyDraft.trim();
     if (!validModelSelection) return;
-    if (!key) {
-      setGeminiTestResult({ ok: false, message: "Enter a Gemini API key before testing." });
-      return;
-    }
+    cancelModelTest();
+    const controller = new AbortController();
+    modelTestControllerRef.current = controller;
     setTestingGemini(true);
     setGeminiTestResult(null);
     try {
-      const result = await testGeminiModel(key, modelDraft);
+      const result = await testGeminiModel(modelDraft, controller.signal);
+      if (controller.signal.aborted) return;
       setModelDraft(result.modelId);
       setGeminiTestResult({ ok: true, message: "Connected: " + result.displayName + " (" + result.modelId + ") supports text generation." });
     } catch (caught) {
-      setGeminiTestResult({ ok: false, message: caught instanceof Error ? caught.message : "Could not test Gemini. Check the key and model." });
+      if (controller.signal.aborted || (caught instanceof DOMException && caught.name === "AbortError")) return;
+      setGeminiTestResult({ ok: false, message: caught instanceof Error ? caught.message : "Could not test Gemini. Please try another model." });
     } finally {
-      setTestingGemini(false);
+      if (modelTestControllerRef.current === controller) {
+        modelTestControllerRef.current = null;
+        setTestingGemini(false);
+      }
     }
   };
 
   const checkGeminiModelAvailability = async () => {
-    const key = apiKeyDraft.trim();
-    if (!key || modelListKey !== key || !modelOptions.length || loadingModels || checkingModels) return;
+    if (!modelOptions.length || loadingModels || checkingModels) return;
+    cancelModelChecks();
+    const controller = new AbortController();
+    modelCheckControllerRef.current = controller;
     setCheckingModels(true);
     setModelChecks([]);
     setModelCheckProgress(0);
     setGeminiTestResult(null);
+
+    // Prioritize the selected model first, then up to 3 top recommended active models (max 4 probes total)
+    // and stop as soon as a working model is confirmed to conserve Gemini API quota.
+    const prioritized: GeminiModelOption[] = [];
+    const seen = new Set<string>();
+    const addCandidate = (option?: GeminiModelOption) => {
+      if (!option || seen.has(option.id)) return;
+      seen.add(option.id);
+      prioritized.push(option);
+    };
+    addCandidate(modelOptions.find((item) => item.id === modelDraft));
+    const pool = modelOptions.filter((item) => !seen.has(item.id));
+    while (pool.length && prioritized.length < 4) {
+      const next = pickRecommendedGeminiModel(pool);
+      if (!next) break;
+      addCandidate(next);
+      const index = pool.findIndex((item) => item.id === next.id);
+      if (index >= 0) pool.splice(index, 1);
+    }
+
     const results: GeminiModelCheck[] = [];
     try {
-      // Test one model at a time to reduce burst requests on Free-tier accounts.
-      for (const option of modelOptions) {
-        const probe = await probeGeminiModel(key, option.id);
-        const result = { ...probe, displayName: option.displayName };
+      for (const option of prioritized) {
+        if (controller.signal.aborted) return;
+        const probe = await probeGeminiModel(option.id, controller.signal);
+        if (controller.signal.aborted) return;
+        const result = { ...probe, modelId: option.id, displayName: option.displayName };
         results.push(result);
         setModelChecks([...results]);
         setModelCheckProgress(results.length);
-        // Stop making requests when the supplied key is rejected.
         if (result.status === "key-error") {
-          for (const remaining of modelOptions.slice(results.length)) {
-            results.push({
-              modelId: remaining.id,
-              displayName: remaining.displayName,
-              status: "error",
-              message: "Skipped because the API key was rejected during an earlier test.",
-              durationMs: 0,
-            });
-          }
-          setModelChecks([...results]);
-          setModelCheckProgress(results.length);
+          setGeminiTestResult({ ok: false, message: result.message });
+          return;
+        }
+        if (result.status === "ready") {
           break;
         }
       }
 
-      const selectedWorks = results.some((item) => item.modelId === modelDraft && item.status === "ready");
-      const readyOptions = results
-        .filter((item) => item.status === "ready")
-        .map((item) => ({ id: item.modelId, displayName: item.displayName }));
-      const recommendedOption = pickRecommendedGeminiModel(readyOptions);
-      const recommended = recommendedOption ? results.find((item) => item.modelId === recommendedOption.id) : undefined;
-
-      if (!selectedWorks && recommended) {
-        setModelDraft(recommended.modelId);
-        setGeminiTestResult({ ok: true, message: "Best working model selected: " + recommended.displayName + ". Press Save settings to apply it." });
-      } else if (selectedWorks) {
-        setGeminiTestResult({ ok: true, message: "Your selected model passed the live generation test." });
+      if (controller.signal.aborted) return;
+      const ready = results.find((item) => item.status === "ready");
+      if (ready && ready.modelId === modelDraft) {
+        setGeminiTestResult({ ok: true, message: "Your selected model passed the live test (stopped early to save API quota)." });
+      } else if (ready) {
+        setModelDraft(ready.modelId);
+        setGeminiTestResult({ ok: true, message: "Best working model selected: " + ready.displayName + " (stopped early to save API quota). Press Save settings to apply it." });
       } else {
-        setGeminiTestResult({ ok: false, message: "No model passed the live test. Check the key, quota and model access, then try again later." });
+        setGeminiTestResult({ ok: false, message: "No tested model passed the live check (" + results.length + " checked). Check quota and model access, then try again later." });
       }
     } catch (caught) {
+      if (controller.signal.aborted || (caught instanceof DOMException && caught.name === "AbortError")) return;
       setGeminiTestResult({ ok: false, message: caught instanceof Error ? caught.message : "Could not check Gemini models." });
     } finally {
-      setCheckingModels(false);
+      if (modelCheckControllerRef.current === controller) {
+        modelCheckControllerRef.current = null;
+        setCheckingModels(false);
+      }
     }
   };
 
-  const persistApiKey = (value: string): boolean => {
-    const key = value.trim();
-    if (!key) return false; // Clearing the input is not a request to remove the saved key.
+  const saveModelSettings = () => {
     try {
-      localStorage.setItem(STORAGE.key, key);
-      setApiKey(key);
-      return true;
-    } catch {
-      setGeminiTestResult({ ok: false, message: "API key could not be saved in this browser. Browser storage may be full or blocked. Keep this window open and enable browser storage before retrying." });
-      return false;
-    }
-  };
-  const removeApiKey = () => {
-    try {
-      localStorage.removeItem(STORAGE.key);
-      setApiKeyDraft(""); setApiKey(""); setGeminiTestResult(null); setSettingsOpen(false);
-      setNotice("API key removed from this browser.");
-    } catch { setGeminiTestResult({ ok: false, message: "Could not remove the saved key. Check browser storage settings and retry." }); }
-  };
-  const saveApiSettings = () => {
-    const key = apiKeyDraft.trim();
-    if (!persistApiKey(apiKeyDraft)) return;
-    try {
-      // Model discovery must not prevent saving a key, including when offline.
       if (validModelSelection) {
         localStorage.setItem(STORAGE.model, modelDraft);
         setGeminiModel(modelDraft);
-      } else if (loadingModels && key) {
-        // If Save was clicked while models were still loading, sync a supported model once discovery finishes.
-        void listGeminiModels(key).then((options) => {
+        setSettingsOpen(false); setGeminiTestResult(null);
+        setNotice(
+          uiLang === "my"
+            ? `မော်ဒယ် ဆက်တင်ကို သိမ်းဆည်းပြီးပါပြီ (${modelDraft})။`
+            : `Model settings saved (${modelDraft}).`,
+        );
+      } else if (loadingModels) {
+        void listGeminiModels().then((options) => {
           if (options.some((item) => item.id === geminiModel)) return;
           const recommended = pickRecommendedGeminiModel(options)?.id;
           if (!recommended) return;
           setGeminiModel(recommended);
           try { localStorage.setItem(STORAGE.model, recommended); } catch { /* ignore storage quota errors */ }
         }).catch(() => { /* offline or discovery failed; runtime fallback still handles retries */ });
+        setSettingsOpen(false); setGeminiTestResult(null);
+        setNotice(
+          uiLang === "my"
+            ? `မော်ဒယ်စာရင်း ဆွဲတင်နေဆဲဖြစ်၍ လက်ရှိမော်ဒယ် (${geminiModel}) ကို ဆက်သုံးထားပါသည်။`
+            : `Kept current model (${geminiModel}) while the model list finishes loading.`,
+        );
+      } else {
+        setSettingsOpen(false); setGeminiTestResult(null);
+        setNotice(
+          uiLang === "my"
+            ? `မော်ဒယ်စာရင်း မရရှိသေး၍ လက်ရှိမော်ဒယ် (${geminiModel}) ကို ဆက်သုံးထားပါသည်။`
+            : `Model list unavailable — kept current model (${geminiModel}).`,
+        );
       }
-      setSettingsOpen(false); setGeminiTestResult(null);
-      setNotice("API key saved in this browser. Use the same website address and browser to keep it after refresh.");
-    } catch { setGeminiTestResult({ ok: false, message: "API key saved, but the model setting could not be saved. Please retry." }); }
+    } catch {
+      setGeminiTestResult({
+        ok: false,
+        message: uiLang === "my"
+          ? "Model setting could not be saved — ဘရောက်ဇာ Storage ပြည့်နေခြင်း သို့မဟုတ် ပိတ်ထားခြင်းဖြစ်နိုင်ပါသည်။ ထပ်မံစမ်းသပ်ပါ။"
+          : "Model setting could not be saved in this browser. Please retry.",
+      });
+    }
   };
 
   return (
     <div className="cinema-app studio-dark">
       <header className="cinema-header">
         <div className="cinema-header-start">
-          <button className="cinema-mobile-toggle" type="button" onClick={() => setMobileNavOpen((value) => !value)} aria-label={mobileNavOpen ? "Close navigation" : "Open navigation"}><LayoutDashboard size={21}/></button>
-          <div className="cinema-brand"><span className="cinema-brand-icon"><Clapperboard size={23}/></span><span><strong>MM STORYBOARD</strong><small>CREATIVE PRODUCTION STUDIO</small></span></div>
-          <span className="cinema-header-divider"/>
-          <div className="cinema-current-project"><span>ACTIVE PROJECT</span><strong>{storyboard?.projectTitle || form.topic || "Untitled production"}</strong></div>
+          <button className="cinema-mobile-toggle" type="button" onClick={() => setMobileNavOpen((value) => !value)} aria-label={mobileNavOpen ? "Close navigation" : "Open navigation"}><LayoutDashboard size={18}/></button>
+          <span className="cinema-brand"><strong>MM Storyboard</strong></span>
+          <span className="cinema-header-sep" aria-hidden="true">/</span>
+          <span className="cinema-current-project" title={storyboard?.projectTitle || form.topic || t.header.untitled}>{storyboard?.projectTitle || form.topic || t.header.untitled}</span>
         </div>
         <div className="cinema-header-end">
-          <button className={apiKey ? "cinema-ai online" : "cinema-ai"} onClick={() => {setApiKeyDraft(apiKey);setSettingsOpen(true);}} title="Gemini connection settings"><span className="cinema-ai-dot"/>{apiKey ? "Gemini ready" : "Connect Gemini"}</button>
-          <button className="cinema-icon-action" type="button" onClick={() => setLibraryOpen(true)} title="Project library" aria-label="Open library"><FolderOpen size={18}/></button>
-          <button className="cinema-save" disabled={Boolean(busy) || !hydrated || !mediaReady} onClick={() => void saveProject()}><Save size={16}/> Save project</button>
+          <div className="cinema-lang-switch" role="group" aria-label={t.header.langToggleAria}>
+            <button type="button" className={uiLang === "en" ? "active" : ""} aria-pressed={uiLang === "en"} onClick={() => changeUiLang("en")}>{t.header.langEn}</button>
+            <button type="button" className={uiLang === "my" ? "active" : ""} aria-pressed={uiLang === "my"} onClick={() => changeUiLang("my")}>{t.header.langMy}</button>
+          </div>
+          {busySummary && (
+            <div className="cinema-working-badge" role="status" aria-live="polite" title={busySummary.title}>
+              <Loader2 size={13} className="spinning" />
+              <span>{busySummary.badgeText}</span>
+            </div>
+          )}
+          <button
+            className={geminiStatus === "ready" ? "cinema-ai online" : geminiStatus === "checking" ? "cinema-ai" : "cinema-ai offline"}
+            onClick={() => setSettingsOpen(true)}
+            title={t.header.geminiTitle}
+          >
+            {geminiStatus === "ready" ? t.header.geminiReady : geminiStatus === "checking" ? t.header.geminiChecking : geminiStatus === "unconfigured" ? t.header.geminiKeyNeeded : t.header.geminiOffline}
+          </button>
+          <button className="cinema-icon-action" type="button" onClick={() => setLibraryOpen(true)} title={t.header.libraryTitle} aria-label={t.header.openLibrary}><FolderOpen size={16}/></button>
+          <button className="cinema-save" disabled={Boolean(busy) || !hydrated || !mediaReady} onClick={() => void saveProject()}><Save size={15}/> {t.header.saveProject}</button>
           <details className="topbar-more cinema-more">
-            <summary className="cinema-icon-action" aria-label="More options" title="More options"><MoreHorizontal size={20}/></summary>
+            <summary className="cinema-icon-action" aria-label={t.header.moreOptions} title={t.header.moreOptions}><MoreHorizontal size={18}/></summary>
             <div className="topbar-more-menu">
-              <button className="quiet-button" disabled={Boolean(busy) || !hydrated} onClick={() => void exportZip()}><Download size={15}/> Backup ZIP</button>
-              <label className="quiet-button archive-upload"><Upload size={15}/> Import ZIP<input type="file" accept=".zip" disabled={Boolean(busy) || !hydrated} onChange={(event) => {void importZip(event.target.files?.[0]);event.currentTarget.value = "";}}/></label>
-              <button className="secondary-button" onClick={() => setLibraryOpen(true)}><FolderOpen size={15}/> My projects</button>
-              <button className="settings-button" onClick={() => {setApiKeyDraft(apiKey);setSettingsOpen(true);}}><Settings size={15}/> Settings</button>
+              <button className="quiet-button" disabled={Boolean(busy) || !hydrated} onClick={() => void exportZip()}><Download size={15}/> {t.header.backupZip}</button>
+              <label className="quiet-button archive-upload"><Upload size={15}/> {t.header.importZip}<input type="file" accept=".zip" disabled={Boolean(busy) || !hydrated} onChange={(event) => {void importZip(event.target.files?.[0]);event.currentTarget.value = "";}}/></label>
+              <button className="settings-button" onClick={() => setSettingsOpen(true)}><Settings size={15}/> {t.header.settings}</button>
             </div>
           </details>
         </div>
       </header>
+      <div className="cinema-subbar">
+        <div className="cinema-subbar-inner">
+          <nav className={mobileNavOpen ? "cinema-nav-tabs mobile-open" : "cinema-nav-tabs"} aria-label={t.subbar.navAria}>
+            {([
+              ["brief", "01", t.subbar.stepBrief],
+              ["screenplay", "02", t.subbar.stepScreenplay],
+              ["storyboard", "03", t.subbar.stepStoryboard],
+            ] as const).map(([id, number, label]) => {
+              const active = step === id;
+              const available = id === "brief" || (id === "screenplay" && Boolean(screenplay)) ||
+                (id === "storyboard" && boardCurrent);
+              return <button type="button" key={id} className={active ? "cinema-nav-tab active" : "cinema-nav-tab"} aria-current={active ? "step" : undefined}
+                disabled={!available} onClick={() => navigateStudio(id)}><span className="cinema-nav-number">{number}</span><span>{label}</span></button>;
+            })}
+          </nav>
+          <div className="cinema-subbar-meta" aria-label="Project summary">
+            <span>{storyboard?.scenes.length || 0} {t.subbar.scenesUnit}</span>
+            <span aria-hidden="true">·</span>
+            <span>{storyboard?.scenes.reduce((n, scene) => n + scene.durationSeconds, 0) || form.targetDuration}s</span>
+            <span aria-hidden="true">·</span>
+            <span>{form.aspectRatio}</span>
+          </div>
+          <div className="cinema-nav-actions">
+            <button type="button" disabled={!boardCurrent || Boolean(busy)} title={t.subbar.exportTitle} onClick={() => void downloadFlowScenes()}>{t.subbar.exportBtn}</button>
+            <button type="button" title={t.subbar.newProjectTitle} disabled={Boolean(busy) || !hydrated} onClick={newProject}><Plus size={14}/> {t.subbar.newProject}</button>
+          </div>
+        </div>
+      </div>
       <main className="cinema-main">
         <div className="cinema-content">
-          <div className="cinema-heading">
-            <div className="cinema-heading-copy">
-              <span className="cinema-overline"><Sparkles size={12}/> YOUR CREATIVE WORKSPACE <span className="cinema-overline-line"/></span>
-              <h1>{step === "brief" ? "Every film starts with a story." : step === "concepts" ? "Write the story. Find its world." : step === "storyboard" ? "See the story, frame by frame." : "Craft every shot."}</h1>
-              <p>{step === "brief" ? "Shape the idea, define the look, and set your production in motion." : step === "concepts" ? "Select a concept, refine the screenplay, and approve character references." : step === "storyboard" ? "Select a scene from the filmstrip, review the image, and refine only what matters." : "Prepare precise shots and export production-ready prompts for Google Flow."}</p>
-            </div>
-            <div className="cinema-heading-stats">
-              <span><Film size={15}/>{storyboard?.scenes.length || 0} scenes</span>
-              <span><Clock3 size={15}/>{storyboard?.scenes.reduce((n,scene)=>n+scene.durationSeconds,0) || form.targetDuration}s</span>
-              <span><MonitorPlay size={15}/>{form.aspectRatio}</span>
-            </div>
-          </div>
-          <div className="cinema-navigation">
-            <nav className={mobileNavOpen ? "cinema-nav-tabs mobile-open" : "cinema-nav-tabs"} aria-label="Production stages">
-              {([
-                ["brief", "01", "Video brief", FileText],
-                ["concepts", "02", "Screenplay / refs", Lightbulb],
-                ["storyboard", "03", "Scene prompts", Clapperboard],
-                ["shots", "04", "Flow prompts", Film]
-              ] as const).map(([id,number,label,Icon]) => {
-                const active = step === id;
-                const available = id === "brief" || (id === "concepts" && Boolean(screenplay || concepts.length)) ||
-                  (id === "storyboard" && boardCurrent) || (id === "shots" && boardCurrent);
-                return <button type="button" key={id} className={active ? "cinema-nav-tab active" : "cinema-nav-tab"} aria-current={active ? "step" : undefined}
-                  disabled={!available} onClick={() => navigateStudio(id)}><span className="cinema-nav-number">{number}</span><Icon size={17}/><span>{label}</span>{active && <span className="cinema-tab-active-dot"/>}</button>;
-              })}
-            </nav>
-            <div className="cinema-nav-actions">
-              <button type="button" title="Asset library" onClick={() => setAssetStudioOpen(true)}><Wand2 size={16}/> Assets</button>
-              <button type="button" disabled={!storyboard} title="Download Flow prompts" onClick={() => exportPromptPack()}><Download size={16}/> Export</button>
-              <button type="button" title="Create new project" disabled={Boolean(busy) || !hydrated} onClick={newProject}><Plus size={16}/> New project</button>
-            </div>
-          </div>
           <div className="cinema-workspace">
-          {error && <div className="alert error-alert" role="alert"><AlertCircle size={17} /><span>{error}</span><button onClick={() => setError("")} aria-label="Dismiss"><X size={15} /></button></div>}
-          {notice && <div className="alert success-alert" role="status"><CheckCircle2 size={17} /><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Dismiss"><X size={15} /></button></div>}
+          {busySummary && (
+            <div className="alert working-alert" role="status" aria-live="polite" data-busy-key={busy || ""}>
+              <div className="working-alert-row">
+                <Loader2 size={17} className="spinning working-alert-spinner" />
+                <div className="working-alert-copy">
+                  <strong>{busySummary.title}</strong>
+                  <span>{busySummary.detail}</span>
+                </div>
+                <span className="working-alert-timer" aria-label={uiLang === "my" ? "ကြာချိန်" : "Elapsed time"}>
+                  {formatElapsedTime(busySeconds)}
+                </span>
+                {busySummary.isAiTask && (
+                  <button
+                    type="button"
+                    className="working-cancel-btn"
+                    onClick={cancelAiWork}
+                    aria-label={uiLang === "my" ? "AI လုပ်ဆောင်မှု ရပ်မယ် (Cancel)" : "Cancel AI generation"}
+                  >
+                    <X size={14} />
+                    <span>{uiLang === "my" ? "ရပ်မယ် (Cancel)" : "Cancel"}</span>
+                  </button>
+                )}
+              </div>
+              <div className="working-progress-track" aria-hidden="true">
+                <div className="working-progress-bar" />
+              </div>
+            </div>
+          )}
+          {error && (
+            <div className="alert error-alert" role="alert">
+              <div className="error-alert-main">
+                <AlertCircle size={16} />
+                <div className="error-alert-copy">
+                  <span>{error}</span>
+                  {isModelRecoveryError && (
+                    <div className="error-alert-actions">
+                      {geminiModel !== "gemini-3.5-flash" && (
+                        <button type="button" className="secondary-button" onClick={() => switchToFastModel("gemini-3.5-flash", "Gemini 3.5 Flash")}>
+                          {uiLang === "my" ? "Gemini 3.5 Flash (မြန်ဆန်) သို့ ပြောင်းမယ်" : "Switch to Gemini 3.5 Flash"}
+                        </button>
+                      )}
+                      {geminiModel !== "gemini-3.5-flash-lite" && (
+                        <button type="button" className="secondary-button" onClick={() => switchToFastModel("gemini-3.5-flash-lite", "Gemini 3.5 Flash Lite")}>
+                          {uiLang === "my" ? "3.5 Flash Lite (အမြန်ဆုံး) သုံးမယ်" : "Use 3.5 Flash Lite"}
+                        </button>
+                      )}
+                      <button type="button" className="quiet-button" onClick={() => setSettingsOpen(true)}>
+                        {uiLang === "my" ? "မော်ဒယ် ဆက်တင်ဖွင့်မယ်" : "Open Settings"}
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <button className="alert-dismiss" onClick={() => setError("")} aria-label="Dismiss"><X size={15} /></button>
+              </div>
+            </div>
+          )}
+          {recoveryNote && (
+            <div className="alert success-alert" role="status">
+              <div className="error-alert-main">
+                <CheckCircle2 size={16} />
+                <div className="error-alert-copy">
+                  <span>
+                    {uiLang === "my"
+                      ? `${recoveryNote.requestedModel || "လက်ရှိမော်ဒယ်"} ${recoveryNote.reason === "timeout" ? "အဖြေကြာနေ၍" : "busy ဖြစ်နေ၍"} ${recoveryNote.modelUsed} ဖြင့် အလိုအလျောက် ပြီးမြောက်အောင် ထုတ်ပေးလိုက်ပါသည်။`
+                      : `${recoveryNote.requestedModel || "Selected model"} ${recoveryNote.reason === "timeout" ? "timed out" : "was overloaded"}, so the request completed automatically using ${recoveryNote.modelUsed}.`}
+                  </span>
+                  {geminiModel !== recoveryNote.modelUsed && (
+                    <div className="error-alert-actions">
+                      <button type="button" className="secondary-button" onClick={() => switchToFastModel(recoveryNote.modelUsed, recoveryNote.modelUsed)}>
+                        {uiLang === "my" ? `${recoveryNote.modelUsed} ကို ပုံသေထားမယ်` : `Keep using ${recoveryNote.modelUsed}`}
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <button className="alert-dismiss" onClick={() => setRecoveryNote(null)} aria-label="Dismiss fallback notice"><X size={15} /></button>
+              </div>
+            </div>
+          )}
+          {notice && <div className="alert success-alert" role="status"><CheckCircle2 size={16} /><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Dismiss"><X size={15} /></button></div>}
 
           {step === "brief" && <section className="panel brief-panel">
             <div className="section-heading">
-              <div className="section-icon blue"><FileText size={18} /></div>
-              <div><h2>Tell us about your video</h2><p>A clear topic helps the AI create better scenes and more useful prompts.</p></div>
-              <div className="panel-kicker">VIDEO BRIEF</div>
+              <div><h2>{t.brief.heading}</h2><p>{form.promptMode === "english" ? t.brief.subheadingEnglish : t.brief.subheading}</p></div>
             </div>
             <div className="form-content">
-              <Field label="What video do you want to make?" hint="Add one sentence or a short paragraph. Example: A warm coffee advertisement with a surprising opening and a memorable ending.">
-                <textarea className="input topic-input" value={form.topic} onChange={(event) => updateForm("topic", event.target.value)} placeholder="Describe your video topic..." rows={3} />
+              <div className="quick-template-strip" aria-label={uiLang === "my" ? "အမြန်စမ်းသုံးနိုင်မည့် Topic နမူနာများ" : "Quick topic templates"}>
+                <div className="quick-template-head">
+                  <span className="quick-template-label"><Sparkles size={13} /> {uiLang === "my" ? "အမြန်စမ်းသုံးနိုင်မည့် နမူနာခလုတ်များ (၁ ချက်နှိပ်ရုံ)" : "Quick templates (1-click fill)"}</span>
+                </div>
+                <div className="quick-template-grid">
+                  {QUICK_BRIEF_TEMPLATES.map((template) => {
+                    const label = uiLang === "my" ? template.labelMy : template.labelEn;
+                    const summary = uiLang === "my" ? template.summaryMy : template.summaryEn;
+                    const isChosen = activeTemplateId === template.id;
+                    return (
+                      <button
+                        type="button"
+                        key={template.id}
+                        className={isChosen ? "quick-template-card chosen" : "quick-template-card"}
+                        aria-pressed={isChosen}
+                        disabled={Boolean(busy) || !hydrated}
+                        onClick={() => {
+                          if (!hydrated || busy) return;
+                          setActiveTemplateId(template.id);
+                          setForm((current) => applyBriefTemplate(current, template.id, uiLang));
+                          setError("");
+                          setNotice(
+                            uiLang === "my"
+                              ? `"${template.labelMy}" နမူနာကို Brief ထဲ အပြည့်ဖြည့်ပြီးပါပြီ။ လိုအပ်သလို ပြင်ဆင်ပြီး ဆက်သွားနိုင်ပါတယ်။`
+                              : `Applied "${template.labelEn}" template to your brief.`,
+                          );
+                        }}
+                      >
+                        <div className="quick-template-top">
+                          <strong>{label}</strong>
+                          <span className="quick-template-badge">{template.badge}</span>
+                        </div>
+                        <small>{summary}</small>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <Field label={t.brief.topicLabel} hint={t.brief.topicHint}>
+                <textarea className="input topic-input" value={form.topic} onChange={(event) => updateForm("topic", event.target.value)} placeholder={t.brief.topicPlaceholder} rows={3} />
               </Field>
-              <Field label="Main goal"><input className="input" value={form.goal} onChange={(event) => updateForm("goal", event.target.value)} placeholder="Teach, explain, promote, entertain..." /></Field>
-              <div className="form-grid four-columns">
-                <Field label="Platform"><select className="input select-input" value={form.platform} onChange={(event) => updateForm("platform", event.target.value as Platform)}>{PLATFORMS.map((item) => <option key={item}>{item}</option>)}</select></Field>
-                <Field label="Video runtime"><select className="input select-input" value={form.targetDuration} onChange={(event) => updateForm("targetDuration", Number(event.target.value))}>{Array.from(new Set([15, 30, 45, 60, 90, 120, form.targetDuration])).sort((a, b) => a - b).map((item) => <option key={item} value={item}>{item} seconds</option>)}</select></Field>
-                <Field label="Output language"><select className="input select-input" value={form.language} onChange={(event) => updateForm("language", event.target.value as Language)}>{LANGUAGES.map((item) => <option key={item}>{item}</option>)}</select></Field>
-                <Field label="Target audience"><input className="input" value={form.audience} onChange={(event) => updateForm("audience", event.target.value)} placeholder="Who is it for?" /></Field>
+              <div className="form-grid three-columns">
+                <Field label={t.brief.platformLabel}>
+                  <select
+                    className="input select-input"
+                    disabled={Boolean(busy) || !hydrated}
+                    value={form.platform}
+                    onChange={(event) => {
+                      if (!hydrated || busy) return;
+                      const nextPlatform = event.target.value as Platform;
+                      setForm((current) => ({ ...current, platform: nextPlatform, aspectRatio: defaultAspectRatioForPlatform(nextPlatform) }));
+                      setError("");
+                    }}
+                  >
+                    {PLATFORMS.map((item) => <option key={item}>{item}</option>)}
+                  </select>
+                </Field>
+                <Field label={t.brief.aspectRatioLabel}>
+                  <select className="input select-input" value={form.aspectRatio} onChange={(event) => updateForm("aspectRatio", event.target.value as VideoForm["aspectRatio"])}>
+                    <option value="9:16">{t.brief.aspectOptions["9:16"]}</option>
+                    <option value="16:9">{t.brief.aspectOptions["16:9"]}</option>
+                  </select>
+                </Field>
+                <Field label={t.brief.runtimeLabel}><select className="input select-input" value={form.targetDuration} onChange={(event) => updateForm("targetDuration", Number(event.target.value))}>{Array.from(new Set([15, 30, 45, 60, 90, 120, form.targetDuration])).sort((a, b) => a - b).map((item) => <option key={item} value={item}>{item} {t.brief.secondsUnit}</option>)}</select></Field>
               </div>
 
-              <div className="subsection-label"><span>VISUAL DIRECTION</span><span className="subsection-line" /></div>
-              <div className="style-grid">
-                {STYLES.map((style, index) => <button key={style} className={form.visualStyle === style ? "style-option chosen" : "style-option"} onClick={() => updateForm("visualStyle", style)}>
-                  <div className={"style-art style-art-" + (index + 1)}>{index === 0 ? <MonitorPlay size={20} /> : index === 1 ? <Film size={20} /> : index === 2 ? <Sparkles size={20} /> : index === 3 ? <Zap size={20} /> : index === 4 ? <Volume2 size={20} /> : <Wand2 size={20} />}</div>
-                  <span>{style}</span>{form.visualStyle === style && <span className="selected-check"><Check size={11} /></span>}
-                </button>)}
+              <div className="subsection-label"><span>{t.brief.promptModeLabel}</span><span className="subsection-line" /></div>
+              <div className="form-grid two-columns" role="group" aria-label={t.brief.promptModeLabel}>
+                {([
+                  ["bilingual", t.brief.promptModeBilingualTitle, t.brief.promptModeBilingualHint],
+                  ["english", t.brief.promptModeEnglishTitle, t.brief.promptModeEnglishHint],
+                ] as const).map(([mode, title, hint]) => {
+                  const chosen = (form.promptMode ?? "bilingual") === mode;
+                  return <button type="button" key={mode} className={chosen ? "style-option chosen" : "style-option"} aria-pressed={chosen} onClick={() => updateForm("promptMode", mode === "english" ? "english" : undefined)}>
+                    <span className="style-option-title">{title}</span>
+                    <small className="style-option-hint">{hint}</small>
+                    {chosen && <span className="selected-check"><Check size={11} /></span>}
+                  </button>;
+                })}
               </div>
 
-              <button className="advanced-toggle" onClick={() => setShowAdvanced((current) => !current)}><Settings size={15} /> Production settings <span>Presets, Google Flow model, clip length, audio & references</span>{showAdvanced ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button>
+              <div className="subsection-label"><span>{t.brief.visualStyleLabel}</span><span className="subsection-line" /></div>
+              <VisualStyleStudio
+                form={form}
+                savedStyles={savedStyles}
+                uiLang={uiLang}
+                disabled={Boolean(busy) || !hydrated}
+                styleNames={t.brief.styleNames}
+                styleHints={t.brief.styleHints}
+                mainStyles={STYLES}
+                onSelectMainStyle={selectMainVisualStyle}
+                onSelectSubStyle={(subStyleId) => updateForm("visualSubStyle", subStyleId)}
+                onChangeCustomStyle={(value) => updateForm("customVisualStyle", value)}
+                onClearStyleLock={() => updateForm("lockedVisualBible", "")}
+                onSaveStyle={(name) => saveStylePreset(name)}
+                onApplySavedStyle={applySavedStyle}
+                onDeleteSavedStyle={deleteSavedStyle}
+              />
+
+              <button className="advanced-toggle" aria-expanded={showAdvanced} onClick={() => setShowAdvanced((current) => !current)}><Settings size={14} /> {t.brief.productionSettings} <span>{t.brief.productionSettingsHint}</span>{showAdvanced ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>
               {showAdvanced && <div className="advanced-content">
-              <div className="workflow-toolbar"><label className="field"><span className="field-label">Production preset</span><select className="input" defaultValue="" disabled={Boolean(busy) || !hydrated} onChange={(event) => { const preset = presets.find((item) => item.id === event.target.value); if (preset) { setForm((current) => ({ ...current, ...preset.settings })); setNotice("Applied " + preset.name); } event.currentTarget.value = ""; }}><option value="">Apply saved settings…</option>{presets.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label><input className="input" aria-label="Preset name" placeholder="Name these settings" maxLength={100} value={presetName} onChange={(event) => setPresetName(event.target.value)} /><button className="secondary-button" disabled={Boolean(busy) || !hydrated} onClick={savePreset}>Save preset</button><select className="input" aria-label="Delete preset" defaultValue="" onChange={(event) => { setPresets((items) => items.filter((item) => item.id !== event.target.value)); event.currentTarget.value = ""; }}><option value="">Delete a preset…</option>{presets.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></div>
+              <Field label={t.brief.goalLabel}><input className="input" value={form.goal} onChange={(event) => updateForm("goal", event.target.value)} placeholder={t.brief.goalPlaceholder} /></Field>
+              <div className="form-grid two-columns">
+                <Field label={t.brief.outputLangLabel} hint={t.brief.outputLangHint}><select className="input select-input" value={form.language} onChange={(event) => updateForm("language", event.target.value as Language)}>{LANGUAGES.map((item) => <option key={item} value={item}>{t.brief.outputLangOptions[item] ?? item}</option>)}</select></Field>
+                <Field label={t.brief.audienceLabel}><input className="input" value={form.audience} onChange={(event) => updateForm("audience", event.target.value)} placeholder={t.brief.audiencePlaceholder} /></Field>
+              </div>
+              <div className="preset-bar">
+                <label className="field preset-bar-select"><span className="field-label">{t.brief.presetLabel}</span><select className="input" defaultValue="" disabled={Boolean(busy) || !hydrated} onChange={(event) => { const preset = presets.find((item) => item.id === event.target.value); if (preset) { setForm((current) => normalizeLoadedForm({ ...stripImages(current), ...preset.settings }, current.referenceImages)); setNotice("Applied " + preset.name); } event.currentTarget.value = ""; }}><option value="">{t.brief.applyPresetPlaceholder}</option>{presets.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
+                <div className="preset-bar-save"><input className="input" aria-label={t.brief.presetNameAria} placeholder={t.brief.presetNamePlaceholder} maxLength={100} value={presetName} onChange={(event) => setPresetName(event.target.value)} /><button className="secondary-button" disabled={Boolean(busy) || !hydrated} onClick={savePreset}>{t.brief.savePreset}</button></div>
+                {presets.length > 0 && <select className="input preset-bar-delete" aria-label={t.brief.deletePresetAria} disabled={Boolean(busy) || !hydrated} defaultValue="" onChange={(event) => { if (!hydrated || busy) return; setPresets((items) => items.filter((item) => item.id !== event.target.value)); event.currentTarget.value = ""; }}><option value="">{t.brief.deletePresetPlaceholder}</option>{presets.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select>}
+              </div>
 
                 <div className="form-grid three-columns">
-                  <Field label="Flow model"><select className="input select-input" value={form.flowModel} onChange={(event) => updateForm("flowModel", event.target.value as FlowModel)}>{FLOW_MODELS.map((item) => <option key={item}>{item}</option>)}</select></Field>
-                  <Field label="Generation mode"><select className="input select-input" value={form.generationMode} onChange={(event) => updateForm("generationMode", event.target.value as GenerationMode)}>{MODES.map((item) => <option key={item}>{item}</option>)}</select></Field>
-                  <Field label="Clip length"><select className="input select-input" value={form.clipDuration} onChange={(event) => updateForm("clipDuration", Number(event.target.value))}>{Array.from(new Set([4, 6, 8, 10, form.clipDuration])).sort((a, b) => a - b).map((item) => <option key={item} value={item}>{item} seconds</option>)}</select></Field>
-                  <Field label="Aspect ratio"><select className="input select-input" value={form.aspectRatio} onChange={(event) => updateForm("aspectRatio", event.target.value as VideoForm["aspectRatio"])}><option value="9:16">9:16 · Vertical</option><option value="16:9">16:9 · Landscape</option><option value="1:1">1:1 · Square</option></select></Field>
-                  <Field label="Audio policy"><input className="input" value={form.audioPolicy} onChange={(event) => updateForm("audioPolicy", event.target.value)} /></Field>
-                  <Field label="Text policy"><input className="input" value={form.textPolicy} onChange={(event) => updateForm("textPolicy", event.target.value)} /></Field>
+                  <Field label={t.brief.flowModelLabel}><select className="input select-input" value={form.flowModel} onChange={(event) => updateForm("flowModel", event.target.value as FlowModel)}>{FLOW_MODELS.map((item) => <option key={item}>{item}</option>)}</select></Field>
+                  <Field label={t.brief.generationModeLabel}><select className="input select-input" value={form.generationMode} onChange={(event) => updateForm("generationMode", event.target.value as GenerationMode)}>{MODES.map((item) => <option key={item}>{item}</option>)}</select></Field>
+                  <Field label={t.brief.clipLengthLabel}><select className="input select-input" value={form.clipDuration} onChange={(event) => updateForm("clipDuration", Number(event.target.value))}>{Array.from(new Set([4, 6, 8, 10, form.clipDuration])).sort((a, b) => a - b).map((item) => <option key={item} value={item}>{item} {t.brief.secondsUnit}</option>)}</select></Field>
+                  <Field label={t.brief.audioPolicyLabel}><input className="input" value={form.audioPolicy} onChange={(event) => updateForm("audioPolicy", event.target.value)} /></Field>
+                  <Field label={t.brief.textPolicyLabel}><input className="input" value={form.textPolicy} onChange={(event) => updateForm("textPolicy", event.target.value)} /></Field>
                 </div>
             {compatibility && <div className="compatibility-note"><AlertCircle size={16} /><span>{compatibility}</span></div>}
-                <Field label="Reference notes" hint="Describe brand rules, real UI, people, clothing, locations, or anything the AI must not invent."><textarea className="input" value={form.referenceNotes} onChange={(event) => updateForm("referenceNotes", event.target.value)} rows={3} /></Field>
+                <Field label={t.brief.refNotesLabel} hint={t.brief.refNotesHint}><textarea className="input" value={form.referenceNotes} onChange={(event) => updateForm("referenceNotes", event.target.value)} rows={3} /></Field>
                 <div className="upload-box">
-                  <div className="upload-copy"><div className="upload-icon"><Upload size={18} /></div><div><strong>Reference images <span>Optional</span></strong><p>Upload character photos, product images, logos, or visual references. Up to 4 images.</p></div></div>
-                  <label className="upload-button"><Upload size={15} /> Add images<input type="file" accept="image/*" multiple onChange={(event) => { void onImageUpload(event.target.files); event.currentTarget.value = ""; }} /></label>
+                  <div className="upload-copy"><div className="upload-icon"><Upload size={16} /></div><div><strong>{t.brief.refImagesTitle} <span>{t.brief.optionalTag}</span></strong><p>{t.brief.refImagesDesc}</p></div></div>
+                  <label className="upload-button"><Upload size={15} /> {t.brief.addImages}<input type="file" accept="image/*" multiple onChange={(event) => { void onImageUpload(event.target.files); event.currentTarget.value = ""; }} /></label>
                   {form.referenceImages.length > 0 && <div className="reference-list">{form.referenceImages.map((image, index) => <div className="reference-chip" key={image.name + "-" + index}><img src={image.previewUrl} alt={image.name} /><span>{image.name}</span><button onClick={() => updateForm("referenceImages", form.referenceImages.filter((_, i) => i !== index))} aria-label={"Remove " + image.name}><X size={13} /></button></div>)}</div>}
                 </div>
               </div>}
               <div className="brief-footer">
-                <div className="footer-info"><span className="secure-icon"><KeyRound size={14} /></span><span>{apiKey ? "Gemini API is configured" : "Set up a Gemini API key to start"} <button className="inline-link" onClick={() => { setApiKeyDraft(apiKey); setSettingsOpen(true); }}>{apiKey ? "Manage key" : "Set up API key"}</button></span></div>
-                <button className="primary-button generate-button" onClick={() => void generateScreenplays()} disabled={Boolean(busy) || !hydrated}><Sparkles size={17} />{busy === "screenplays" ? "ဇာတ်ညွှန်းရေးနေပါတယ်…" : "မြန်မာဇာတ်ညွှန်း ၃ မျိုးရေးပေး"}</button>
+                <div className="footer-info footer-model-picker">
+                  <label className="inline-model-label">
+                    <span>{t.brief.modelFooterPrefix}</span>
+                    <select
+                      className="input inline-model-select"
+                      aria-label={uiLang === "my" ? "အမြန်ရွေး Prompt မော်ဒယ်" : "Quick prompt model"}
+                      value={geminiModel}
+                      disabled={Boolean(busy)}
+                      onChange={(event) => selectQuickBriefModel(event.target.value)}
+                    >
+                      {!briefModelPresets.some((item) => item.id === geminiModel) && (
+                        <option value={geminiModel}>{geminiModel}</option>
+                      )}
+                      {briefModelPresets.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.displayName} ({uiLang === "my" ? item.badgeMy : item.badgeEn})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button className="inline-link" type="button" onClick={() => setSettingsOpen(true)}>{t.brief.changeModel}</button>
+                </div>
+                <button className="primary-button generate-button" onClick={() => void generateScreenplays()} disabled={Boolean(busy) || !hydrated}>{busy === "screenplays" && <Loader2 size={15} className="spinning" />}{busy === "screenplays" ? t.brief.generatingScreenplays : (form.promptMode === "english" ? t.brief.generateScreenplaysEnglish : t.brief.generateScreenplays)}</button>
               </div>
             </div>
           </section>}
 
           {step === "brief" && <details className="panel existing-screenplay-panel">
             <summary className="section-heading existing-screenplay-summary">
-              <div className="section-icon purple"><FileText size={18} /></div>
-              <div><h2>Screenplay ရေးပြီးသားရှိလား?</h2><p>ရှိပြီးသားစာသားကို အသုံးပြုချင်ရင် ဒီနေရာကိုဖွင့်ပါ။</p></div>
-              <div className="panel-kicker">OPTIONAL · EXPAND</div>
+              <div><h2>{t.brief.existingHeading}</h2><p>{t.brief.existingSubheading}</p></div>
+              <ChevronDown size={16} className="existing-screenplay-chevron" />
             </summary>
             <div className="form-content">
-              <Field label="Screenplay ခေါင်းစဉ် (optional)"><input className="input" maxLength={120} value={existingScreenplayTitle} onChange={(event) => setExistingScreenplayTitle(event.target.value)} placeholder="ဥပမာ — ကိုမင်းမင်း၏ ဇာတ်လမ်း" /></Field>
-              <Field label="ရှိပြီးသား screenplay ကို ဒီမှာ paste လုပ်ပါ" hint="Scene heading ဥပမာ — ၁။ INT. GAMING ROOM - DAY သို့မဟုတ် INT. GAMING ROOM - DAY။ Scene အရေအတွက်ကို မူရင်းအတိုင်း ထိန်းထားပါမယ်။">
-                <textarea className="input topic-input" aria-label="ရှိပြီးသား screenplay ကို ဒီမှာ paste လုပ်ပါ" rows={12} maxLength={100000} value={existingScreenplayDraft} onChange={(event) => setExistingScreenplayDraft(event.target.value)} placeholder={"၁။ INT. ROOM - DAY\nဇာတ်ကောင်က ...\n\n၂။ EXT. STREET - DAY\nဇာတ်ကောင်က ..."} />
+              <Field label={t.brief.existingTitleLabel}><input className="input" maxLength={120} value={existingScreenplayTitle} onChange={(event) => setExistingScreenplayTitle(event.target.value)} placeholder={t.brief.existingTitlePlaceholder} /></Field>
+              <Field label={t.brief.existingDraftLabel} hint={t.brief.existingDraftHint}>
+                <textarea className="input topic-input" aria-label={t.brief.existingDraftLabel} rows={12} maxLength={100000} value={existingScreenplayDraft} onChange={(event) => setExistingScreenplayDraft(event.target.value)} placeholder={t.brief.existingDraftPlaceholder} />
               </Field>
               <div className="workflow-toolbar">
-                <label className="upload-button"><Upload size={15} /> TXT / MD ဖိုင်တင်မယ်<input type="file" accept=".txt,.md,.fountain,text/plain,text/markdown" disabled={Boolean(busy) || !hydrated} onChange={(event) => {
+                <label className="upload-button"><Upload size={15} /> {t.brief.uploadScriptFile}<input type="file" accept=".txt,.md,.fountain,text/plain,text/markdown" disabled={Boolean(busy) || !hydrated} onChange={(event) => {
                   const file = event.target.files?.[0];
                   event.currentTarget.value = "";
                   if (!file) return;
@@ -964,263 +2084,498 @@ function App() {
                     if (content.length > 100000) throw new Error("Screenplay စာသားက 100,000 characters ထက်ကျော်နေပါတယ်။");
                     setExistingScreenplayDraft(normalizeExistingScreenplay(content));
                     setExistingScreenplayTitle((current) => current.trim() ? current : file.name.replace(/\.[^.]+$/, ""));
-                    setError(""); setNotice("Screenplay ဖိုင်ကို ဖတ်ပြီးပါပြီ။ Scene များကို စစ်ပြီး ဆက်လုပ်ပါ။");
-                  }).catch((caught) => setError(caught instanceof Error ? caught.message : "Screenplay ဖိုင်ကို ဖတ်မရပါ။"));
+                    setError(""); setNotice("Screenplay file loaded. Review detected scenes and continue.");
+                  }).catch((caught) => setError(caught instanceof Error ? caught.message : "Could not read screenplay file."));
                 }} /></label>
-                <span className="field-hint">{screenplaySceneCount(normalizeExistingScreenplay(existingScreenplayDraft))} scenes တွေ့ထားသည်။ Text ဖိုင်သည် သင့် browser ထဲမှာပဲ ဖတ်ပြီးသိမ်းဆည်းပါမယ်။</span>
-                <button className="primary-button" disabled={Boolean(busy) || !hydrated || !existingScreenplayDraft.trim()} onClick={() => void startFromExistingScreenplay()}><ChevronRight size={16} />ရှိပြီးသား Screenplay မှ ဆက်လုပ်မယ်</button>
+                <span className="field-hint">{screenplaySceneCount(normalizeExistingScreenplay(existingScreenplayDraft))} {t.brief.detectedScenes}</span>
+                <button className="primary-button" disabled={Boolean(busy) || !hydrated || !existingScreenplayDraft.trim()} onClick={() => void startFromExistingScreenplay()}><ChevronRight size={16} />{t.brief.continueExisting}</button>
               </div>
             </div>
           </details>}
 
-          {!screenplay && concepts.length > 0 && (step === "concepts" || step === "storyboard") && <section className="results-section">
-            <div className="section-heading results-heading">
-              <div className="section-icon purple"><Lightbulb size={18} /></div>
-              <div><h2>Choose your creative direction</h2><p>Three ways to tell the same story. Select one to build its storyboard.</p></div>
-              <span className="count-pill">{concepts.length} CONCEPTS</span>
-            </div>
-            <div className="concept-grid">
-              {concepts.map((concept, index) => <article className={selectedConceptId === concept.id ? "concept-card selected" : "concept-card"} key={concept.id}>
-                <div className={"concept-visual concept-visual-" + (index + 1)}><div className="concept-visual-label">CONCEPT 0{index + 1}</div><div className="concept-visual-orb"><Film size={31} /></div><div className="concept-visual-bottom"><span>{concept.style}</span><span><span className="small-dot" /> {concept.estimatedDuration || form.targetDuration}s</span></div></div>
-                <div className="concept-body">
-                  <div className="concept-title-row"><h3>{concept.title}</h3>{selectedConceptId === concept.id && <span className="chosen-badge"><Check size={11} /> SELECTED</span>}</div>
-                  <div className="hook-label">THE HOOK</div><p className="concept-hook">“{concept.hook}”</p>
-                  <p className="concept-summary">{concept.summary}</p>
-                  <div className="concept-direction"><span>VISUAL DIRECTION</span><p>{concept.visualDirection}</p></div>
-                  {concept.storyArc.length > 0 && <div className="story-arc">{concept.storyArc.slice(0, 5).map((beat, i) => <div className="arc-beat" key={i + "-" + beat}><span>{String(i + 1).padStart(2, "0")}</span><p>{beat}</p></div>)}</div>}
-                  <div className="concept-reason"><Lightbulb size={14} /><span>{concept.whyItWorks}</span></div>
-                  <button className={selectedConceptId === concept.id && storyboard ? "secondary-button full-width" : "primary-button full-width"} onClick={() => { void generateStoryboard(concept); }} disabled={Boolean(busy) || !hydrated}>
-                    {busy === "storyboard" && selectedConceptId === concept.id ? <span className="spinner" /> : <Wand2 size={16} />}{busy === "storyboard" && selectedConceptId === concept.id ? "Building storyboard..." : "Build this storyboard"}<ChevronRight size={16} />
-                  </button>
-                </div>
-              </article>)}
-            </div>
-          </section>}
-
-          {screenplay && step === "concepts" && <ScreenplayStudio value={screenplay} form={form} board={storyboard} projectId={projectId} assets={projectAssets} busy={Boolean(busy) || !hydrated} apiKey={apiKey.trim()} model={geminiModel} requireKey={requireKey} onChange={setScreenplay} onBoard={(next) => { remember("Before approved scene generation"); setStoryboard(next); setStep("storyboard"); }} onBusy={setBusy} onError={setError} />}
-          {!storyboard && history.length > 0 && <div className="workflow-toolbar"><label className="field"><span className="field-label">Previous storyboard versions</span><select className="input" value={versionId} onChange={(event) => setVersionId(event.target.value)}><option value="">Choose a version…</option>{history.map((version) => <option key={version.id} value={version.id}>{version.label} · {new Date(version.createdAt).toLocaleString()}</option>)}</select></label><button className="secondary-button" disabled={!versionId || Boolean(busy)} onClick={restoreVersion}>Restore version</button></div>}
-          {pipelineCurrent(screenplay, form, storyboard) && storyboard?.promptLanguage === "my" && step === "storyboard" && <BurmeseDraftEditor referencesLocked={Boolean(screenplay)} board={storyboard} form={form} busy={Boolean(busy) || !hydrated} onChange={setStoryboard} onTranslate={() => void translateDraft()} onSave={() => void saveProject()} onRetryReferences={() => void retryReferences()} />}
+          {screenplay && step === "screenplay" && <ScreenplayStudio key={projectId} value={screenplay} form={form} board={storyboard} busy={Boolean(busy) || !hydrated} busyTask={busy} model={geminiModel} uiLang={uiLang} acquireSignal={acquireAiSignal} onChange={setScreenplay} onBoard={(next) => { remember("Before approved scene generation"); setStoryboard(next); setInspectorSceneId(null); setStoryboardView("scenes"); setActiveBRollId(null); setStep("storyboard"); const inventoryCount = screenplay.inventory?.scenes.length ?? 0; if (inventoryCount > next.scenes.length) { const mergedCount = inventoryCount - next.scenes.length; setNotice(uiLang === "my" ? `နောက်ခံ၊ ရိုက်ကွက်နှင့် ဇာတ်လမ်း beat တူနေသော ဆက်တိုက် Scene ${mergedCount} ခုကို အလိုအလျောက် ပေါင်းစည်းပေးပြီးပါပြီ (${inventoryCount} → ${next.scenes.length} scenes)။` : `Automatically merged ${mergedCount} consecutive scene(s) sharing background, framing, and narrative beat (${inventoryCount} → ${next.scenes.length} scenes).`); } }} onBusy={setBusy} onError={setError} />}
+          {!storyboard && history.length > 0 && <div className="workflow-toolbar"><label className="field"><span className="field-label">{t.storyboard.prevVersionsLabel}</span><select className="input" value={versionId} onChange={(event) => setVersionId(event.target.value)}><option value="">{t.storyboard.chooseVersionOption}</option>{history.map((version) => <option key={version.id} value={version.id}>{version.label} · {new Date(version.createdAt).toLocaleString()}</option>)}</select></label><button className="secondary-button" disabled={!versionId || Boolean(busy)} onClick={restoreVersion}>{t.storyboard.restoreVersionBtn}</button></div>}
+          {pipelineCurrent(screenplay, form, storyboard) && storyboard?.promptLanguage === "my" && step === "storyboard" && <>
+            <BurmeseDraftEditor key={projectId} referencesLocked={Boolean(screenplay)} board={storyboard} form={form} assets={projectAssets} model={geminiModel} busy={Boolean(busy) || !hydrated} busyTask={busy} uiLang={uiLang} canUndo={history.length > 0} undoLabel={history[0]?.label} acquireSignal={acquireAiSignal} onUndo={undoLastAction} onChange={updateBurmeseDraft} onBusy={setBusy} onError={setError} onDownloadZip={() => void downloadFlowScenes()} onTranslate={() => void translateDraft()} onSave={() => void saveProject()} onRetryReferences={() => void retryReferences()} onGenerateBRolls={() => void generateBRolls()} onSaveStyleWithLock={(name, lockedBible) => saveStylePreset(name, lockedBible)} />
+            <details className="workspace-advanced">
+              <summary>{t.storyboard.versionHistoryLabel} ({history.length})</summary>
+              <div className="workflow-toolbar">
+                <button className="secondary-button" disabled={Boolean(busy) || !hydrated} onClick={() => { remember("Saved version"); setNotice(uiLang === "my" ? "Version မှတ်တမ်းသိမ်းပြီးပါပြီ။" : "Version saved in history."); }}><History size={15} /> {t.storyboard.saveVersionBtn}</button>
+                <select className="input" aria-label={uiLang === "my" ? t.storyboard.versionHistoryLabel : "Storyboard version"} value={versionId} onChange={(event) => setVersionId(event.target.value)}><option value="">{t.storyboard.chooseEarlierOption}</option>{history.map((version) => <option value={version.id} key={version.id}>{new Date(version.createdAt).toLocaleString()} · {version.label}</option>)}</select>
+                <button className="secondary-button" disabled={!versionId || Boolean(busy)} onClick={restoreVersion}>{t.storyboard.restoreVersionBtn}</button>
+              </div>
+            </details>
+          </>}
           {pipelineCurrent(screenplay, form, storyboard) && storyboard && storyboard.promptLanguage !== "my" && step === "storyboard" && <section className="storyboard-section">
             <div className="section-heading results-heading">
-              <div className="section-icon green"><Clapperboard size={18} /></div>
-              <div><h2>Your storyboard</h2><p>Edit the prompts and narration before moving each clip into Google Flow.</p></div>
-              <div className="storyboard-actions"><button className="quiet-button" onClick={() => setStep("shots")}><Film size={15} /> Shot breakdown</button><button className="primary-button" disabled={Boolean(busy)} onClick={() => void makeBurmeseDraft()}>မြန်မာမူကြမ်းအဖြစ်ပြောင်းရန်</button><button className="quiet-button" onClick={saveProject}><Save size={15} /> Save</button><button className="quiet-button" onClick={exportPromptPack}><Download size={15} /> Flow .txt</button><button className="quiet-button" onClick={exportJson}><Download size={15} /> JSON</button><button className="primary-button small-primary" onClick={exportMarkdown}><Download size={15} /> Export .md</button></div>
-            </div>
-            <details className="cinema-story-bible">
-              <summary><Sparkles size={16}/> Story bible, production notes & quality checks <ChevronDown size={15}/></summary>
-            <div className="storyboard-overview">
-              <div className="overview-main"><div className="overview-eyebrow">SELECTED CONCEPT</div><h3>{storyboard.projectTitle || selectedConcept?.title || form.topic}</h3><p>{storyboard.logline}</p><div className="overview-meta"><span><Film size={14} /> {storyboard.scenes.length} scenes</span><span><Clock3 size={14} /> {storyboard.scenes.reduce((sum, scene) => sum + scene.durationSeconds, 0)}s planned</span><span><MonitorPlay size={14} /> {form.aspectRatio}</span></div></div>
-              <div className="visual-bible"><span><Sparkles size={14} /> VISUAL BIBLE</span><p>{storyboard.visualBible}</p></div>
-            </div>
-            <div className="contact-sheet-action">
-              <div className="contact-sheet-copy">
-                <span className="contact-sheet-icon"><Film size={17} /></span>
-                <div><strong>Visual storyboard contact sheet</strong><span>Generate a reference image prompt with one panel per scene and consistent visual direction.</span></div>
+              <div><h2>{storyboard.projectTitle || t.storyboard.heading}</h2><p>{storyboard.scenes.length} {t.subbar.scenesUnit} · {storyboard.scenes.reduce((sum, scene) => sum + scene.durationSeconds, 0)}s · {form.aspectRatio}</p></div>
+              <div className="storyboard-actions">
+                <button
+                  type="button"
+                  className="secondary-button undo-toolbar-btn"
+                  disabled={Boolean(busy) || !hydrated || !history.length}
+                  onClick={undoLastAction}
+                  title={history[0]?.label ? `${uiLang === "my" ? "နောက်ပြန်ဆုတ်:" : "Undo:"} ${history[0].label}` : (uiLang === "my" ? "နောက်ဆုံးပြင်ဆင်မှုကို ၁ ချက်တည်းဖြင့် နောက်ပြန်ဆုတ်မယ်" : "Undo last change")}
+                >
+                  <RotateCcw size={14} /> {uiLang === "my" ? "နောက်ပြန်ဆုတ်" : "Undo"}
+                </button>
+                <button className="primary-button small-primary" onClick={() => void copyText(completePromptTextForExport(storyboard, form), "Complete prompt package", uiLang === "my" ? "Prompt Package အားလုံး Copy ယူပြီးပါပြီ ✓" : "Copied Complete Prompt Package ✓")}><Copy size={14} /> {copied === "Complete prompt package" ? t.storyboard.copied : t.draftEditor.copyEnglishBtn}</button>
+                <button className="secondary-button" disabled={Boolean(busy)} onClick={() => void downloadFlowScenes()}><Download size={14} /> {t.draftEditor.downloadZipBtn}</button>
+                <button className="quiet-button" disabled={Boolean(busy)} onClick={() => void makeBurmeseDraft()}>{busy === "translation" && <Loader2 size={14} className="spinning" />}{busy === "translation" ? t.draftEditor.translatingBtn : t.storyboard.switchToBurmese}</button>
               </div>
-              <button className="secondary-button" onClick={() => void copyText(buildContactSheetPrompt(form, storyboard), "Storyboard contact sheet prompt")}><Copy size={15} /> {copied === "Storyboard contact sheet prompt" ? "Copied" : "Copy contact-sheet prompt"}</button>
             </div>
-            {storyboard.productionNotes.length > 0 && <div className="production-notes"><Lightbulb size={16} /><div><strong>Production notes</strong>{storyboard.productionNotes.map((note, index) => <p key={index}>{note}</p>)}</div></div>}
-            <details className="workspace-advanced optional-integration"><summary>Optional integration · ComfyUI workflow</summary><ComfyUIStudio key={projectId} onBusyChange={onComfyBusy} scenes={boardForExport().scenes} storyboard={storyboard} /></details>
+            <div className="storyboard-style-lock-wrap">
+              <SaveStyleLockBar
+                defaultName={storyboard.projectTitle || form.topic}
+                visualBibleToLock={storyboard.visualBible}
+                uiLang={uiLang}
+                disabled={Boolean(busy) || !hydrated}
+                onSaveStyleWithLock={(name, lockedBible) => saveStylePreset(name, lockedBible)}
+              />
+            </div>
             {compatibility && <div className="compatibility-note"><AlertCircle size={16} /><span>{compatibility}</span></div>}
-            <div className="audit-panel">
-              <div className="audit-heading"><div><strong><CheckCircle2 size={16} /> Pre-generation check</strong><span>Quick automated checks before you spend Flow credits.</span></div><span className={auditCount === 0 && allAudits.every((item) => item.ok) ? "audit-status pass" : "audit-status warn"}>{auditCount === 0 && allAudits.every((item) => item.ok) ? "LOOKS GOOD" : auditCount + " SCENE FLAGS"}</span></div>
-              <div className="audit-grid">{allAudits.map((item) => <div className="audit-item" key={item.label}><span className={item.ok ? "audit-check ok" : "audit-check issue"}>{item.ok ? <Check size={12} /> : <AlertCircle size={12} />}</span><div><strong>{item.label}</strong><p>{item.detail}</p></div></div>)}</div>
-              <p className="audit-disclaimer">Automated checks cannot guarantee visual continuity or that Flow will support every selected setting. Review each scene and the active model options.</p>
-            </div>
-            </details>
-            <details className="field"><summary>Flow လုပ်ဆောင်ရန် လမ်းညွှန် · ၆ ဆင့်</summary><p style={{ whiteSpace: "pre-line" }}>{workflowGuideMM()}</p></details>
-            <details className="workspace-advanced">
-              <summary>Advanced tools, reusable references & version history</summary>
-            <div className="workflow-toolbar">
-              <button className="primary-button" disabled={Boolean(busy) || !hydrated} onClick={() => void retryReferences()}>Prepare / recheck character & background prompts</button>
-              <button className="secondary-button" disabled={Boolean(busy)} onClick={() => void downloadFlowScenes()}>Download complete prompt ZIP</button>
-              <span className="field-hint">1. Create reusable references in Flow. 2. Follow each scene card to create its opening image if needed. 3. Use its video prompt. No images are required to download this package.</span>
-              {Boolean(storyboard.referencePlan?.length) && <button className="secondary-button" onClick={() => { downloadText(fileSlug(storyboard.projectTitle) + "-reference-prompts.txt", referencePromptPack(storyboard, form), "text/plain;charset=utf-8"); }}>Download reference prompts</button>}
-              {(["character", "background", "prop"] as const).map((kind) => <section key={kind} style={{ width: "100%" }} aria-label={kind + " prompts"}>
-                <h3>{kind === "character" ? "Character prompts · ဇာတ်ကောင်ပုံထုတ်ရန်" : kind === "background" ? "Background prompts" : "Prop / product prompts"} ({storyboard.referencePlan?.filter((item) => item.kind === kind).length || 0})</h3>
-                {kind !== "prop" && <p className="field-hint">{kind === "character" ? "16:9 reference sheet · 4 body views + 4 expressions · name label" : "16:9 reference sheet · A front / B right / C back / D left"}. Style: {form.visualStyle}. Copy this prompt into Flow to create the sheet.</p>}
-                {!storyboard.referencePlan?.some((item) => item.kind === kind) && <p className="field-hint">{busy === "assets" ? "Preparing reference prompts…" : kind === "character" ? "Character prompt မရှိသေးပါ။ Scene ထဲမှာ ဇာတ်ကောင်ပါလျှင် အပေါ်က Prepare / recheck ခလုတ်ကိုနှိပ်ပါ။ ဇာတ်ကောင်မပါတဲ့ video အတွက် မလိုပါ။" : "No prompts prepared for this reference type."}</p>}
-                {storyboard.referencePlan?.filter((item) => item.kind === kind).map((item) => <details key={item.id} className="field" open={item.kind === "character"}><summary>{referenceCode(item, storyboard)} · {item.kind}: {item.title} · {projectAssets.some((asset) => asset.id === item.id) ? "Image ready" : "Prompt ready"}</summary><span>Use in scenes: {storyboard.scenes.filter((scene) => item.sceneIds.includes(scene.id)).map((scene) => scene.sceneNumber).join(", ")}</span><textarea className="input" aria-label={"Reference image prompt: " + item.title} readOnly rows={6} value={referenceImagePrompt(item, form)} /><button className="secondary-button" onClick={() => void copyText(referenceImagePrompt(item, form), item.title + " image prompt")}><Copy size={14} /> Copy image prompt</button></details>)}
-              </section>)}
-              {assetProgress && <span role="status">{assetProgress}</span>}
-              <button className="secondary-button" disabled={Boolean(busy) || !hydrated} onClick={() => { remember("Saved version"); setNotice("Version saved in history."); }}><History size={15} /> Save version</button>
-              <select className="input" aria-label="Storyboard version" value={versionId} onChange={(event) => setVersionId(event.target.value)}><option value="">Choose an earlier version…</option>{history.map((version) => <option value={version.id} key={version.id}>{new Date(version.createdAt).toLocaleString()} · {version.label}</option>)}</select>
-              <button className="secondary-button" disabled={!versionId || Boolean(busy)} onClick={restoreVersion}>Restore version</button>
-              <button className="secondary-button" disabled={Boolean(busy) || !hydrated} onClick={addScene}><Plus size={14} /> Add scene</button>
-              <button className="secondary-button" disabled={Boolean(busy) || !storyboard.scenes.some((scene) => !scene.locked)} onClick={() => void regenerateScenes(storyboard.scenes.filter((scene) => !scene.locked).map((scene) => scene.id))}>Improve all unlocked prompts</button>
-              <button className="quiet-button" onClick={() => setSelectedSceneIds(storyboard.scenes.filter((scene) => !scene.locked).map((scene) => scene.id))}>Select unlocked</button>
-              <button className="quiet-button" onClick={() => setSelectedSceneIds([])}>Clear</button>
-              <button className="secondary-button" disabled={Boolean(busy) || !selectedSceneIds.length} onClick={() => void regenerateScenes(selectedSceneIds)}>Regenerate selected prompts</button>
-              <button className="secondary-button" disabled={Boolean(busy) || !storyboard.scenes.some((scene) => !scene.locked && !scene.flowPrompt.trim())} onClick={() => void regenerateScenes(storyboard.scenes.filter((scene) => !scene.flowPrompt.trim()).map((scene) => scene.id))}>Generate missing prompts</button>
-            </div>
-            </details>
-            <div className="studio-sequence-header">
-              <div><span className="studio-sequence-kicker">VISUAL STORYBOARD</span><h3>Scene sequence</h3><p>Select a frame to inspect its creative direction. Edit prompts only when you need to.</p></div>
-              <button className="primary-button" onClick={() => setAssetStudioOpen(true)}><Wand2 size={16}/> Generate scene images</button>
-            </div>
-            <div className="studio-sequence-strip" aria-label="Storyboard scene timeline">
-              {storyboard.scenes.map((scene) => {
-                const preview = projectAssets.find((asset) => asset.kind === "scene" && asset.sceneId === scene.id);
-                return <button type="button" key={scene.id} aria-label={"Select storyboard scene " + scene.sceneNumber} className={inspectorScene?.id === scene.id ? "studio-sequence-item selected" : "studio-sequence-item"} onClick={() => setInspectorSceneId(scene.id)}>
-                  <span className="studio-sequence-thumb">{preview ? <img src={"data:" + preview.mimeType + ";base64," + preview.data} alt="" loading="lazy"/> : <Clapperboard size={19}/>}</span>
-                  <span className="studio-sequence-item-label">{String(scene.sceneNumber).padStart(2,"0")} · {scene.durationSeconds}s</span>
-                </button>;
-              })}
-            </div>
-            <div className="studio-storyboard-workspace v2-storyboard-workspace"><div className="scene-list">
-              {storyboard.scenes.filter((scene) => scene.id === (inspectorScene?.id || storyboard.scenes[0]?.id)).map((scene) => {
-                const sceneAudit = auditScene(scene);
-                const flags = sceneAudit.filter((item) => !item.ok).length;
-                const preview = projectAssets.find((asset) => asset.kind === "scene" && asset.sceneId === scene.id);
-                return <article id={"studio-scene-" + scene.id} className={inspectorScene?.id === scene.id ? "scene-card studio-scene-selected" : "scene-card"} key={scene.id}>
-                  <div className="studio-scene-cover" onClick={() => setInspectorSceneId(scene.id)}>
-                    {preview ? <img src={"data:" + preview.mimeType + ";base64," + preview.data} alt={"Generated scene " + scene.sceneNumber} loading="lazy" /> : <div className="studio-scene-placeholder"><Clapperboard size={29}/><strong>Scene {String(scene.sceneNumber).padStart(2,"0")} · Visual not generated</strong><span>Generate this scene's opening frame in Asset Studio.</span></div>}
-                    <span className="studio-scene-cover-count">SCENE {String(scene.sceneNumber).padStart(2,"0")}</span>
-                  </div>
-                  <div className="scene-card-head"><button type="button" className="studio-inspect-trigger" onClick={() => setInspectorSceneId(scene.id)} aria-label={"Inspect scene " + scene.sceneNumber}>Inspect <ChevronRight size={13}/></button>
-                    <input type="checkbox" aria-label={"Select scene " + scene.sceneNumber} disabled={scene.locked || Boolean(busy) || !hydrated} checked={selectedSceneIds.includes(scene.id)} onChange={(event) => setSelectedSceneIds((ids) => event.target.checked ? [...ids, scene.id] : ids.filter((id) => id !== scene.id))} /><div className="scene-number">{String(scene.sceneNumber).padStart(2, "0")}</div>
-                    <div className="scene-title-area"><input className="scene-title-input" disabled={scene.locked || Boolean(busy) || !hydrated} value={scene.title} onChange={(event) => updateScene(scene.id, { title: event.target.value })} aria-label="Scene title" /><div className="scene-tags"><span><Clock3 size={12} /> {scene.durationSeconds}s clip</span><span><Film size={12} /> {scene.shotSize || "Shot plan"}</span><span className={flags ? "quality-tag warn" : "quality-tag"}>{flags ? flags + " checks to review" : "Prompt checked"}</span></div></div>
-                    <button className="icon-button" onClick={() => void copyText(promptWithReferences({ ...scene, flowPrompt: sceneVideoPrompt(scene, storyboard!) }, projectAssets), "Scene " + scene.sceneNumber + " prompt")} title="Copy Flow prompt">{copied === "Scene " + scene.sceneNumber + " prompt" ? <Check size={16} /> : <Copy size={16} />}</button>
-                    <button className="icon-button" onClick={() => void regenerateScenes([scene.id])} disabled={Boolean(busy) || scene.locked} title="Regenerate scene"><RefreshCw className={busy === scene.id ? "spinning" : ""} size={16} /></button>
-                  </div>
-                  <div className="scene-controls">
-                    <button className="secondary-button" disabled={Boolean(busy) || !hydrated} onClick={() => toggleLock(scene)}>{scene.locked ? <Lock size={14} /> : <Unlock size={14} />}{scene.locked ? "Locked · unlock" : "Lock scene"}</button>
-                    <button className="quiet-button" disabled={Boolean(busy) || scene.sceneNumber === 1} aria-label={"Move scene " + scene.sceneNumber + " up"} onClick={() => moveScene(scene, -1)}><ArrowUp size={15} /></button>
-                    <button className="quiet-button" disabled={Boolean(busy) || scene.sceneNumber === storyboard.scenes.length} aria-label={"Move scene " + scene.sceneNumber + " down"} onClick={() => moveScene(scene, 1)}><ArrowDown size={15} /></button>
-                    <button className="quiet-button" disabled={Boolean(busy) || scene.locked} aria-label={"Delete scene " + scene.sceneNumber} onClick={() => removeScene(scene)}><Trash2 size={15} /></button>
-                    <select className="input" aria-label={"Review status scene " + scene.sceneNumber} disabled={scene.locked || Boolean(busy) || !hydrated} value={scene.reviewStatus || "draft"} onChange={(event) => updateScene(scene.id, { reviewStatus: event.target.value as Scene["reviewStatus"], locked: event.target.value === "approved" })}><option value="draft">Draft</option><option value="review">Needs review</option><option value="approved">Approved · lock</option></select>
-                  </div>
-                  <details className="scene-editor-details"><summary>Advanced scene editor · References, audio & Flow prompts</summary><fieldset className="scene-content scene-fieldset" disabled={scene.locked || Boolean(busy) || !hydrated}>
-                    <Field label="Review notes"><input className="input" value={scene.reviewNotes || ""} onChange={(event) => updateScene(scene.id, { reviewNotes: event.target.value })} placeholder="Keep feedback with this scene…" /></Field>
-                    <div className="scene-reference-picker"><strong>Character & location references</strong><label><input type="checkbox" checked={scene.assetIds === undefined} onChange={(event) => updateScene(scene.id, { assetIds: event.target.checked ? undefined : [] })} /> Use project reference set</label>{castAssets.map((asset) => <label key={asset.id}><input type="checkbox" checked={sceneReferences(scene, projectAssets).some((item) => item.id === asset.id)} onChange={(event) => { const ids = sceneReferences(scene, projectAssets).map((item) => item.id); if (event.target.checked && ids.length >= 4) { setError("A scene can use up to four reference assets."); return; } updateScene(scene.id, { assetIds: event.target.checked ? [...ids, asset.id] : ids.filter((id) => id !== asset.id) }); }} /><img src={assetAsReference(asset).previewUrl} alt="" />{asset.title}</label>)}{!castAssets.length && <span>Add a character or location in Asset Studio to reuse it here.</span>}</div>
-                    <div className="scene-visual-details"><div className="scene-detail"><span>SCENE PURPOSE</span><p>{scene.objective}</p></div><div className="scene-detail"><span>VISUAL ACTION</span><p>{scene.visualDescription}</p></div><div className="scene-detail two-detail"><div><span>CAMERA</span><p>{scene.cameraMovement}</p></div><div><span>LIGHT / MOOD</span><p>{scene.lighting} · {scene.mood}</p></div></div><div className="scene-detail"><span>ACTION BEAT</span><p>{scene.action}</p></div></div>
-                    <div className="field"><strong>Flow steps · References: {sceneReferenceList(scene, storyboard)}</strong><p style={{ whiteSpace: "pre-line" }}>{sceneInstructions(scene, storyboard)}</p></div>
-                    <Field label={"Generation route scene " + scene.sceneNumber}><select className="input" value={scenePreparationMode(scene, storyboard)} onChange={(event) => updateScene(scene.id, { preparationMode: event.target.value as Scene["preparationMode"] })}><option value="image-to-video">Create opening image, then animate</option><option value="text-to-video">Direct text to video (image optional)</option></select></Field>
-                    <Field label={"Background angle scene " + scene.sceneNumber}><select className="input" value={scene.backgroundAngle || "A"} onChange={(event) => updateScene(scene.id, { backgroundAngle: event.target.value as Scene["backgroundAngle"] })}><option value="A">A · ရှေ့</option><option value="B">B · ညာဘက်</option><option value="C">C · နောက်ဘက်</option><option value="D">D · ဘယ်ဘက်</option></select><span>{sceneBackground(scene, storyboard)}</span><span className="field-hint">Angle ပြောင်းပြီးလျှင် video prompt ထဲက ပထမ camera angle ကိုလည်း ကိုက်ညီအောင် ပြင်ပါ။</span></Field>
-                    <Field label={"Next scene connection " + scene.sceneNumber}><select className="input" value={scene.handoff} onChange={(event) => updateScene(scene.id, { handoff: event.target.value as Scene["handoff"] })}><option value="CUT">Cut · နောက် scene သီးသန့်စမယ်</option><option value="CONTINUATION">Continue · နောက်ဆုံး frame မှ ဆက်မယ်</option></select></Field>
-                    <Field label={"Scene image prompt " + scene.sceneNumber} hint="Use for the opening still in Flow. Attach the reference images listed above."><textarea className="input" readOnly rows={6} value={sceneImagePrompt(scene, storyboard, form)} /></Field>
-                    <button className="secondary-button" onClick={() => void copyText(sceneImagePrompt(scene, storyboard, form), "Scene " + scene.sceneNumber + " image prompt")}>Copy scene image prompt</button>
-                    <Field label="Google Flow prompt" hint="English prompt for the selected model. Copy this into Flow, then review its active settings."><textarea className="input prompt-editor" value={scene.flowPrompt} onChange={(event) => updateScene(scene.id, { flowPrompt: event.target.value })} rows={8} /></Field>
-                    <details className="field"><summary>Complete Flow prompt · Copy လုပ်လျှင်ရမည့် prompt အပြည့်အစုံ</summary><textarea className="input" readOnly rows={14} aria-label={"Complete Flow prompt " + scene.sceneNumber} value={promptWithReferences({ ...scene, flowPrompt: sceneVideoPrompt(scene, storyboard) }, projectAssets)} /></details>
-                    <div className="scene-edit-grid">
-                      <Field label="SFX"><textarea className="input" value={scene.sfx ?? ""} onChange={(event) => updateScene(scene.id, { sfx: event.target.value })} rows={2} placeholder="အသံအကျိုးသက်ရောက်မှု" /></Field>
-                      <Field label="Background music"><textarea className="input" value={scene.backgroundMusic ?? ""} onChange={(event) => updateScene(scene.id, { backgroundMusic: event.target.value })} rows={2} placeholder="နောက်ခံတေးဂီတ" /></Field>
-                      <Field label="Voiceover"><textarea className="input" value={scene.voiceover} onChange={(event) => updateScene(scene.id, { voiceover: event.target.value })} rows={3} /></Field>
-                      <Field label="On-screen caption (add in editor)"><textarea className="input" value={scene.onscreenText} onChange={(event) => updateScene(scene.id, { onscreenText: event.target.value })} rows={3} placeholder="No caption needed..." /></Field>
-                    </div>
-                    <details className="scene-extra"><summary>Scene details, frames & audit <ChevronDown size={14} /></summary>
-                      <div className="scene-extra-grid">
-                        <Field label="Opening frame"><textarea className="input" value={scene.openingFrame} onChange={(event) => updateScene(scene.id, { openingFrame: event.target.value })} rows={3} /></Field>
-                        <Field label="Final frame"><textarea className="input" value={scene.finalFrame} onChange={(event) => updateScene(scene.id, { finalFrame: event.target.value })} rows={3} /></Field>
-                        <Field label="Audio direction"><textarea className="input" value={scene.audioNotes} onChange={(event) => updateScene(scene.id, { audioNotes: event.target.value })} rows={2} /></Field>
-                        <Field label="Transition"><input className="input" value={scene.transition} onChange={(event) => updateScene(scene.id, { transition: event.target.value })} /></Field>
-                        <Field label="Negative prompt"><textarea className="input" value={scene.negativePrompt} onChange={(event) => updateScene(scene.id, { negativePrompt: event.target.value })} rows={3} /></Field>
-                        <Field label="Duration (seconds)"><input className="input" type="number" min={1} max={20} value={scene.durationSeconds} onChange={(event) => updateScene(scene.id, { durationSeconds: Number(event.target.value) || 1 })} /></Field>
-                      </div>
-                      <div className="scene-audit-list">{sceneAudit.map((item) => <div className={item.ok ? "scene-audit-line" : "scene-audit-line flagged"} key={item.label}><span>{item.ok ? <Check size={12} /> : <AlertCircle size={12} />}</span><strong>{item.label}</strong><small>{item.detail}</small></div>)}</div>
-                    </details>
-                    <div className="scene-card-foot"><span><Volume2 size={14} /> {scene.audioNotes || form.audioPolicy}</span><button className="copy-prompt-link" onClick={() => void copyText(promptWithReferences({ ...scene, flowPrompt: sceneVideoPrompt(scene, storyboard!) }, projectAssets), "Scene " + scene.sceneNumber + " prompt")}>{copied === "Scene " + scene.sceneNumber + " prompt" ? <Check size={14} /> : <Copy size={14} />} {copied === "Scene " + scene.sceneNumber + " prompt" ? "Copied" : "Copy Flow prompt"}</button></div>
-                  </fieldset></details>
-                </article>;
-              })}
-            </div>
-            <aside className="studio-inspector" aria-label="Scene inspector">
-              <div className="studio-inspector-heading"><span>SCENE INSPECTOR</span><span className="studio-inspector-dot" /></div>
-              {inspectorScene && storyboard && <>
-                <div className="studio-inspector-title"><span>SCENE {String(inspectorScene.sceneNumber).padStart(2,"0")}</span><h3>{inspectorScene.title}</h3></div>
-                <div className="studio-inspector-statgrid"><span><Clock3 size={13}/> {inspectorScene.durationSeconds}s</span><span><Film size={13}/> {inspectorScene.shotSize || "Shot"}</span></div>
-                <nav className="cinema-inspector-tabs" aria-label="Scene inspector sections">
-                  {([
-                    ["overview", "Overview"],
-                    ["prompt", "Prompt"],
-                    ["camera", "Camera"],
-                    ["audio", "Audio"],
-                    ["references", "Refs"]
-                  ] as const).map(([id,label]) => <button type="button" className={inspectorTab === id ? "active" : ""} key={id} onClick={() => setInspectorTab(id)}>{label}</button>)}
-                </nav>
-                {inspectorTab === "overview" && <div className="cinema-inspector-body">
-                  <div className="studio-inspector-section"><strong>OPENING FRAME</strong><p>{inspectorScene.openingFrame}</p></div>
-                  <div className="studio-inspector-section"><strong>ACTION</strong><p>{inspectorScene.action}</p></div>
-                  <div className="studio-inspector-section"><strong>CAMERA / LIGHT</strong><p>{inspectorScene.cameraMovement} · {inspectorScene.lighting}</p></div>
-                  <div className="studio-inspector-section"><strong>QUALITY</strong><p>{auditScene(inspectorScene).filter(item => !item.ok).length} checks flagged</p></div>
-                </div>}
-                {inspectorTab === "prompt" && <div className="cinema-inspector-body cinema-inspector-editor">
-                  <label className="field">Google Flow prompt<textarea className="input" rows={10} disabled={Boolean(busy) || inspectorScene.locked} value={inspectorScene.flowPrompt} onChange={event => updateScene(inspectorScene.id, {flowPrompt:event.target.value})}/></label>
-                  <span className="field-hint">Edit the selected scene only. Copy the complete prompt below.</span>
-                </div>}
-                {inspectorTab === "camera" && <div className="cinema-inspector-body cinema-inspector-editor">
-                  <label className="field">Shot size<input className="input" disabled={Boolean(busy) || inspectorScene.locked} value={inspectorScene.shotSize} onChange={event=>updateScene(inspectorScene.id,{shotSize:event.target.value})}/></label>
-                  <label className="field">Camera movement<textarea className="input" rows={3} disabled={Boolean(busy) || inspectorScene.locked} value={inspectorScene.cameraMovement} onChange={event=>updateScene(inspectorScene.id,{cameraMovement:event.target.value})}/></label>
-                  <label className="field">Lighting<textarea className="input" rows={3} disabled={Boolean(busy) || inspectorScene.locked} value={inspectorScene.lighting} onChange={event=>updateScene(inspectorScene.id,{lighting:event.target.value})}/></label>
-                </div>}
-                {inspectorTab === "audio" && <div className="cinema-inspector-body cinema-inspector-editor">
-                  <label className="field">Voiceover<textarea className="input" rows={3} disabled={Boolean(busy) || inspectorScene.locked} value={inspectorScene.voiceover} onChange={event=>updateScene(inspectorScene.id,{voiceover:event.target.value})}/></label>
-                  <label className="field">Audio direction<textarea className="input" rows={3} disabled={Boolean(busy) || inspectorScene.locked} value={inspectorScene.audioNotes} onChange={event=>updateScene(inspectorScene.id,{audioNotes:event.target.value})}/></label>
-                  <label className="field">SFX<textarea className="input" rows={2} disabled={Boolean(busy) || inspectorScene.locked} value={inspectorScene.sfx || ""} onChange={event=>updateScene(inspectorScene.id,{sfx:event.target.value})}/></label>
-                </div>}
-                {inspectorTab === "references" && <div className="cinema-inspector-body">
-                  <div className="studio-inspector-section"><strong>CHARACTERS, BACKGROUNDS & PROPS</strong><p>{sceneReferenceList(inspectorScene,storyboard)}</p></div>
-                  <button className="secondary-button full-width" onClick={() => setAssetStudioOpen(true)}><Wand2 size={15}/> Open Asset Library</button>
-                </div>}
-                <div className="cinema-scene-pagination">
-                  <button type="button" disabled={inspectorIndex <= 0} onClick={() => {const scene = storyboard.scenes[inspectorIndex-1]; if(scene) setInspectorSceneId(scene.id);}}><ArrowLeft size={14}/> Previous</button>
-                  <span>{inspectorIndex + 1} / {storyboard.scenes.length}</span>
-                  <button type="button" disabled={inspectorIndex < 0 || inspectorIndex >= storyboard.scenes.length-1} onClick={() => {const scene = storyboard.scenes[inspectorIndex+1]; if(scene) setInspectorSceneId(scene.id);}}>Next <ChevronRight size={14}/></button>
+            {mergeAnalysis.mergeCount > 0 && (
+              <div className="studio-inline-alert" role="status">
+                <span>
+                  {t.draftEditor.streamlineBannerPrefix}{" "}
+                  {mergeAnalysis.groups.map((group) => `Scene ${group.sourceSceneNumbers.join("+")} (${group.framingLabel})`).join(", ")}.
+                </span>{" "}
+                <button type="button" className="secondary-button" disabled={Boolean(busy) || !hydrated} onClick={streamlineScenes}>
+                  {t.draftEditor.streamlineBtn} ({mergeAnalysis.originalCount} → {mergeAnalysis.streamlinedCount})
+                </button>
+              </div>
+            )}
+            <FlowProgressBar
+              board={storyboard}
+              uiLang={uiLang}
+              onReset={handleResetFlowChecklist}
+              onSelectSection={(section) => {
+                if (section === "broll") setStoryboardView("broll");
+                else if (section === "scenes") setStoryboardView("scenes");
+                else if (section === "references" && refsDrawerRef.current) {
+                  refsDrawerRef.current.open = true;
+                  refsDrawerRef.current.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+                }
+              }}
+            />
+            <nav className="v2-tabs" aria-label="Storyboard workspace">
+              <button
+                type="button"
+                className={storyboardView === "scenes" ? "active" : ""}
+                onClick={() => setStoryboardView("scenes")}
+              >
+                {t.draftEditor.tabScenes} ({storyboard.scenes.length})
+              </button>
+              <button
+                type="button"
+                className={storyboardView === "shots" ? "active" : ""}
+                onClick={() => setStoryboardView("shots")}
+              >
+                {t.draftEditor.tabShots}{(() => {
+                  const totalShots = storyboard.scenes.reduce((sum, item) => sum + (item.shots?.length || 0), 0);
+                  return totalShots ? ` (${totalShots})` : "";
+                })()}
+              </button>
+              <button
+                type="button"
+                className={storyboardView === "broll" ? "active" : ""}
+                onClick={() => setStoryboardView("broll")}
+              >
+                {t.bRoll.tabLabel}{storyboard.bRolls?.length ? ` (${storyboard.bRolls.length})` : ""}
+              </button>
+            </nav>
+            {storyboardView === "shots" ? (
+              <ShotBreakdownStudio
+                board={storyboard}
+                form={form}
+                assets={projectAssets}
+                model={geminiModel}
+                busy={Boolean(busy) || !hydrated}
+                busyTask={busy}
+                uiLang={uiLang}
+                acquireSignal={acquireAiSignal}
+                onChange={(next) => {
+                  remember("Before editing shot breakdown", true);
+                  setStoryboard(next);
+                }}
+                onBusy={setBusy}
+                onError={setError}
+                onDownloadZip={() => void downloadFlowScenes()}
+                onSave={() => void saveProject()}
+              />
+            ) : storyboardView === "broll" ? (
+              <BRollPanel
+                board={storyboard}
+                form={form}
+                busy={Boolean(busy) || !hydrated}
+                uiLang={uiLang}
+                initialActiveId={activeBRollId}
+                onChange={(next) => {
+                  remember("Before editing B-Roll", true);
+                  setStoryboard(next);
+                }}
+                onGenerateBRolls={() => void generateBRolls()}
+                onDownloadZip={() => void downloadFlowScenes()}
+              />
+            ) : (
+              <>
+                <div className="studio-sequence-strip" aria-label="Storyboard scene timeline">
+                  {storyboard.scenes.map((scene) => (
+                    <button
+                      type="button"
+                      key={scene.id}
+                      aria-label={"Select storyboard scene " + scene.sceneNumber + (scene.flowDone ? " (done in Flow)" : "")}
+                      className={"studio-sequence-item" + (inspectorScene?.id === scene.id ? " selected" : "") + (scene.flowDone ? " done" : "")}
+                      onClick={() => setInspectorSceneId(scene.id)}
+                    >
+                      <span className="studio-sequence-item-num">
+                        {String(scene.sceneNumber).padStart(2, "0")}
+                        {scene.flowDone && <span className="studio-sequence-done-badge" aria-hidden="true"><Check size={11} /></span>}
+                      </span>
+                      <span className="studio-sequence-item-title">{scene.title}</span>
+                      <span className="studio-sequence-item-dur">{scene.durationSeconds}s</span>
+                    </button>
+                  ))}
                 </div>
-                <button className="primary-button full-width" onClick={() => void copyText(sceneVideoPrompt(inspectorScene,storyboard), "Inspector prompt")}><Copy size={15}/> {copied === "Inspector prompt" ? "Copied" : "Copy Flow prompt"}</button>
-                <button className="secondary-button full-width" onClick={() => setAssetStudioOpen(true)}><Wand2 size={15}/> Asset studio</button>
-              </>}
-            </aside></div>
-            <div className="studio-next-step">
-              <div><span className="studio-sequence-kicker">NEXT PRODUCTION STEP</span><strong>Review your frames before generating video</strong><p>Make sure characters and props look consistent, then prepare the Flow shot prompts.</p></div>
-              <button className="primary-button" onClick={() => setStep("shots")}><Film size={16}/> Go to Flow shots <ChevronRight size={15}/></button>
-            </div>
-            <div className="end-actions"><button className="secondary-button" onClick={() => setStep("concepts")}><ArrowLeft size={16} /> Change concept</button><button className="quiet-button" onClick={() => void copyText(completePromptText(storyboard, form), "Complete prompt package")}><Copy size={15} /> Copy all prompts</button><button className="primary-button" onClick={exportMarkdown}><Download size={16} /> Export complete storyboard <ChevronRight size={16} /></button></div>
+                <div className="studio-storyboard-workspace v2-storyboard-workspace"><div className="scene-list">
+                  {storyboard.scenes.filter((scene) => scene.id === (inspectorScene?.id || storyboard.scenes[0]?.id)).map((scene) => {
+                    const { previous, next } = adjacentScenes(scene, storyboard);
+                    const sameLocationAsPrevious = Boolean(previous && sharesBackgroundReference(previous, scene, storyboard));
+                    const preview = projectAssets.find((asset) => asset.kind === "scene" && asset.sceneId === scene.id);
+                    const linkedBRolls = (storyboard.bRolls || []).filter((clip) => clip.targetSceneNumber === scene.sceneNumber);
+                    return <article id={"studio-scene-" + scene.id} className={inspectorScene?.id === scene.id ? "scene-card studio-scene-selected" : "scene-card"} key={scene.id}>
+                      {preview && <div className="studio-scene-cover" onClick={() => setInspectorSceneId(scene.id)}>
+                        <img src={"data:" + preview.mimeType + ";base64," + preview.data} alt={"Generated scene " + scene.sceneNumber} loading="lazy" />
+                        <span className="studio-scene-cover-count">SCENE {String(scene.sceneNumber).padStart(2,"0")}</span>
+                      </div>}
+                      <div className="scene-card-head">
+                        <div className={scene.flowDone ? "scene-number done" : "scene-number"}>{String(scene.sceneNumber).padStart(2, "0")}</div>
+                        <div className="scene-title-area"><input className="scene-title-input" disabled={scene.locked || Boolean(busy) || !hydrated} value={scene.title} onChange={(event) => updateScene(scene.id, { title: event.target.value })} aria-label={t.storyboard.sceneTitleAria} /><div className="scene-tags"><span><Clock3 size={12} /> {scene.durationSeconds}{t.storyboard.clipUnitLabel}</span><span><Film size={12} /> {scene.shotSize || (uiLang === "my" ? "ရိုက်ကွက်" : "Shot plan")}</span></div></div>
+                        <button
+                          type="button"
+                          className={scene.flowDone ? "flow-done-toggle done" : "flow-done-toggle"}
+                          aria-pressed={Boolean(scene.flowDone)}
+                          disabled={Boolean(busy) || !hydrated}
+                          onClick={() => handleToggleSceneFlowDone(scene.id)}
+                          title={uiLang === "my" ? "Flow မှာထုတ်ပြီးပြီ မှတ်ရန် / ဖြုတ်ရန်" : "Mark or unmark as generated in Flow"}
+                        >
+                          <Check size={14} />
+                          <span>{scene.flowDone ? (uiLang === "my" ? "Flow မှာထုတ်ပြီးပြီ ✓" : "Done in Flow ✓") : (uiLang === "my" ? "Flow မှာထုတ်ပြီးပြီ" : "Mark done in Flow")}</span>
+                        </button>
+                        <button className="icon-button" onClick={() => void regenerateScenes([scene.id])} disabled={Boolean(busy) || scene.locked} title={uiLang === "my" ? "Scene ပြန်ထုတ်မယ်" : "Regenerate scene"}><RefreshCw className={busy === scene.id ? "spinning" : ""} size={16} /></button>
+                      </div>
+                      <div className="scene-prompts-direct">
+                        <div className="scene-prompt-refs">
+                          <div><strong>{t.storyboard.refsUsedLabel}</strong> <span>{sceneReferenceList(scene, storyboard)}</span></div>
+                          {linkedBRolls.length > 0 && (
+                            <button
+                              type="button"
+                              className="inline-link scene-broll-jump"
+                              onClick={() => {
+                                setActiveBRollId(linkedBRolls[0].id);
+                                setStoryboardView("broll");
+                              }}
+                            >
+                              {uiLang === "my"
+                                ? `B-Roll ${linkedBRolls.length} ခုကြည့်မယ် →`
+                                : `${linkedBRolls.length} B-Roll prompt${linkedBRolls.length > 1 ? "s" : ""} →`}
+                            </button>
+                          )}
+                        </div>
+                        <div className="scene-prompt-block">
+                          <div className="scene-prompt-block-head">
+                            <span className="field-label">{t.storyboard.sceneImagePromptLabel} {scene.sceneNumber}</span>
+                            <button type="button" className="secondary-button" onClick={() => void copyText(sceneImagePrompt(scene, storyboard, form), "Scene " + scene.sceneNumber + " image prompt", uiLang === "my" ? `Scene ${String(scene.sceneNumber).padStart(2, "0")} Image Prompt Copy ယူပြီးပါပြီ ✓` : `Copied Scene ${String(scene.sceneNumber).padStart(2, "0")} Image Prompt ✓`)}><Copy size={13} /> {copied === "Scene " + scene.sceneNumber + " image prompt" ? t.storyboard.copied : t.storyboard.copySceneImgBtn}</button>
+                          </div>
+                          <textarea className="input" aria-label={"Scene image prompt " + scene.sceneNumber} readOnly rows={4} value={sceneImagePrompt(scene, storyboard, form)} />
+                        </div>
+                        <div className="scene-prompt-block">
+                          <div className="scene-prompt-block-head">
+                            <span className="field-label">{t.storyboard.flowVideoPromptLabel}</span>
+                            <button type="button" className="primary-button small-primary" onClick={() => void copyText(promptWithReferences({ ...scene, flowPrompt: sceneVideoPrompt(scene, storyboard!, form) }, projectAssets), "Scene " + scene.sceneNumber + " prompt", uiLang === "my" ? `Scene ${String(scene.sceneNumber).padStart(2, "0")} Video Prompt Copy ယူပြီးပါပြီ ✓` : `Copied Scene ${String(scene.sceneNumber).padStart(2, "0")} Video Prompt ✓`)}><Copy size={13} /> {copied === "Scene " + scene.sceneNumber + " prompt" ? t.storyboard.copied : t.storyboard.copyFlowPrompt}</button>
+                          </div>
+                          <textarea className="input prompt-editor" aria-label="Google Flow prompt" disabled={scene.locked || Boolean(busy) || !hydrated} value={scene.flowPrompt} onChange={(event) => updateScene(scene.id, { flowPrompt: event.target.value })} rows={7} />
+                        </div>
+                        {scene.voiceover.trim() && <div className="scene-prompt-voiceover"><strong>{t.storyboard.voiceoverLabel}</strong> <span>{scene.voiceover}</span></div>}
+                        <div className="scene-card-pagination">
+                          <button type="button" className="secondary-button" disabled={inspectorIndex <= 0} onClick={() => { const prev = storyboard.scenes[inspectorIndex - 1]; if (prev) setInspectorSceneId(prev.id); }}><ArrowLeft size={14} /> {t.storyboard.prevBtn}</button>
+                          <div className="scene-card-pagination-actions">
+                            <span className="scene-card-pagination-count">{inspectorIndex + 1} / {storyboard.scenes.length}</span>
+                            <button
+                              type="button"
+                              className="primary-button small-primary"
+                              onClick={() => void copyAndNextScene(scene)}
+                            >
+                              <Copy size={13} />
+                              <span>
+                                {inspectorIndex >= 0 && inspectorIndex < storyboard.scenes.length - 1
+                                  ? (uiLang === "my" ? "Copy & နောက် Scene →" : "Copy & Next Scene →")
+                                  : (uiLang === "my" ? "Copy (နောက်ဆုံး Scene)" : "Copy Final Scene")}
+                              </span>
+                            </button>
+                          </div>
+                          <button type="button" className="secondary-button" disabled={inspectorIndex < 0 || inspectorIndex >= storyboard.scenes.length - 1} onClick={() => { const nxt = storyboard.scenes[inspectorIndex + 1]; if (nxt) setInspectorSceneId(nxt.id); }}>{t.storyboard.nextBtn} <ChevronRight size={14} /></button>
+                        </div>
+                      </div>
+                      <details className="scene-editor-details"><summary>{uiLang === "my" ? "Scene အသေးစိတ်၊ ကင်မရာ၊ အသံနှင့် ဆက်စပ်မှု ပြင်ရန်" : "Edit scene details, camera, audio & continuity"}</summary>
+                        <div className="scene-controls">
+                          <button className="secondary-button" disabled={Boolean(busy) || !hydrated} onClick={() => toggleLock(scene)}>{scene.locked ? <Lock size={14} /> : <Unlock size={14} />}{scene.locked ? t.storyboard.unlockBtn : t.storyboard.lockBtn}</button>
+                          <button className="quiet-button" disabled={Boolean(busy) || scene.sceneNumber === 1} aria-label={"Move scene " + scene.sceneNumber + " up"} onClick={() => moveScene(scene, -1)}><ArrowUp size={15} /></button>
+                          <button className="quiet-button" disabled={Boolean(busy) || scene.sceneNumber === storyboard.scenes.length} aria-label={"Move scene " + scene.sceneNumber + " down"} onClick={() => moveScene(scene, 1)}><ArrowDown size={15} /></button>
+                          <button className="quiet-button" disabled={Boolean(busy) || scene.locked || storyboard.scenes.length <= 1} aria-label={"Delete scene " + scene.sceneNumber} onClick={() => removeScene(scene)}><Trash2 size={15} /></button>
+                          <select className="input" aria-label={"Review status scene " + scene.sceneNumber} disabled={scene.locked || Boolean(busy) || !hydrated} value={scene.reviewStatus || "draft"} onChange={(event) => updateScene(scene.id, { reviewStatus: event.target.value as Scene["reviewStatus"], locked: event.target.value === "approved" })}><option value="draft">{t.storyboard.statusDraft}</option><option value="review">{t.storyboard.statusReview}</option><option value="approved">{t.storyboard.statusApproved}</option></select>
+                        </div>
+                        {(previous || next) && <div className="scene-bridge-panel" aria-label="Scene-to-scene continuity bridge">
+                          <strong>{t.draftEditor.bridgeHeading} · Scene {scene.sceneNumber}</strong>
+                          <div className="scene-bridge-grid">
+                            {previous && <div className="scene-bridge-card">
+                              <span className="scene-bridge-label">{t.draftEditor.incomingFrom} {previous.sceneNumber} · {previous.handoff === "CONTINUATION" ? t.draftEditor.continuationLabel : sameLocationAsPrevious ? t.draftEditor.sameLocCutLabel : "CUT"}</span>
+                              <p>{previous.finalFrame.trim() || (uiLang === "my" ? "အရင် Scene ၏ အဆုံးပုံမရှိသေးပါ။" : "Previous scene final frame is empty.")}</p>
+                              {previous.transition.trim() && <small>{uiLang === "my" ? "အကူးအပြောင်း:" : "Transition:"} {previous.transition}</small>}
+                              <button type="button" className="secondary-button" disabled={Boolean(busy) || !hydrated || scene.locked || previous.locked || !previous.finalFrame.trim()} onClick={() => linkStoryboardScenes(previous, scene)}>{uiLang === "my" ? `Scene ${previous.sceneNumber} အဆုံးပုံဖြင့် ချိတ်မယ်` : `Link from Scene ${previous.sceneNumber} final frame`}</button>
+                            </div>}
+                            {next && <div className="scene-bridge-card">
+                              <span className="scene-bridge-label">{t.draftEditor.outgoingTo} {next.sceneNumber} · {scene.handoff === "CONTINUATION" ? t.draftEditor.continuationLabel : "CUT"}</span>
+                              <p>{next.openingFrame.trim() || (uiLang === "my" ? "နောက် Scene ၏ အစပုံမရှိသေးပါ။" : "Next scene opening frame is empty.")}</p>
+                              {scene.transition.trim() && <small>{uiLang === "my" ? "အကူးအပြောင်း:" : "Transition:"} {scene.transition}</small>}
+                              <button type="button" className="secondary-button" disabled={Boolean(busy) || !hydrated || scene.locked || next.locked || !scene.finalFrame.trim()} onClick={() => linkStoryboardScenes(scene, next)}>{uiLang === "my" ? `Scene ${next.sceneNumber} အစပုံသို့ ချိတ်မယ်` : `Link to Scene ${next.sceneNumber} opening frame`}</button>
+                            </div>}
+                          </div>
+                        </div>}
+                        <fieldset className="scene-content scene-fieldset" disabled={scene.locked || Boolean(busy) || !hydrated}>
+                          <div className="form-grid three-columns">
+                            <Field label={uiLang === "my" ? "ရိုက်ကွက်အရွယ်အစား" : "Shot size"}><input className="input" value={scene.shotSize} onChange={(event) => updateScene(scene.id, { shotSize: event.target.value })} /></Field>
+                            <Field label={uiLang === "my" ? "ကင်မရာလှုပ်ရှားမှု" : "Camera movement"}><input className="input" value={scene.cameraMovement} onChange={(event) => updateScene(scene.id, { cameraMovement: event.target.value })} /></Field>
+                            <Field label={uiLang === "my" ? "အလင်းအမှောင်" : "Lighting"}><input className="input" value={scene.lighting} onChange={(event) => updateScene(scene.id, { lighting: event.target.value })} /></Field>
+                          </div>
+                          <div className="form-grid three-columns">
+                            <Field label={(uiLang === "my" ? "ထုတ်လုပ်မှုလမ်းကြောင်း Scene " : "Generation route scene ") + scene.sceneNumber}><select className="input" value={scenePreparationMode(scene, storyboard)} onChange={(event) => updateScene(scene.id, { preparationMode: event.target.value as Scene["preparationMode"] })}><option value="image-to-video">{uiLang === "my" ? "အဖွင့်ပုံထုတ်ပြီး Animate လုပ်မယ်" : "Create opening image, then animate"}</option><option value="text-to-video">{uiLang === "my" ? "Text မှ Video တိုက်ရိုက်ထုတ်မယ်" : "Direct text to video (image optional)"}</option></select></Field>
+                            <Field label={(uiLang === "my" ? "နောက်ခံမြင်ကွင်း Scene " : "Background angle scene ") + scene.sceneNumber}><select className="input" value={scene.backgroundAngle || "A"} onChange={(event) => updateScene(scene.id, { backgroundAngle: event.target.value as Scene["backgroundAngle"] })}><option value="A">{uiLang === "my" ? "A · ရှေ့" : "A · Front"}</option><option value="B">{uiLang === "my" ? "B · ညာဘက်" : "B · Right"}</option><option value="C">{uiLang === "my" ? "C · နောက်ဘက်" : "C · Back"}</option><option value="D">{uiLang === "my" ? "D · ဘယ်ဘက်" : "D · Left"}</option></select><span className="field-hint">{sceneBackground(scene, storyboard)} · {t.storyboard.angleHint}</span></Field>
+                            <Field label={(uiLang === "my" ? "နောက် Scene နှင့်ဆက်ရန် " : "Next scene connection ") + scene.sceneNumber}><select className="input" value={scene.handoff} onChange={(event) => updateScene(scene.id, { handoff: event.target.value as Scene["handoff"] })}><option value="CUT">{t.draftEditor.handoffCut}</option><option value="CONTINUATION">{t.draftEditor.handoffCont}</option></select></Field>
+                          </div>
+                          <div className="scene-edit-grid">
+                            <Field label={uiLang === "my" ? "အသံအကျိုးသက်ရောက်မှု (SFX)" : "SFX"}><textarea className="input" value={scene.sfx ?? ""} onChange={(event) => updateScene(scene.id, { sfx: event.target.value })} rows={2} placeholder={uiLang === "my" ? "အသံအကျိုးသက်ရောက်မှု" : "Sound effects..."} /></Field>
+                            <Field label={uiLang === "my" ? "ပြောစကား / Voiceover" : "Voiceover"}><textarea className="input" value={scene.voiceover} onChange={(event) => updateScene(scene.id, { voiceover: event.target.value })} rows={2} /></Field>
+                            <Field label={t.storyboard.audioDirLabel}><textarea className="input" value={scene.audioNotes} onChange={(event) => updateScene(scene.id, { audioNotes: event.target.value })} rows={2} /></Field>
+                          </div>
+                          <div className="scene-extra-grid">
+                            <Field label={t.storyboard.openingFrameLabel}><textarea className="input" value={scene.openingFrame} onChange={(event) => updateScene(scene.id, { openingFrame: event.target.value })} rows={2} /></Field>
+                            <Field label={t.storyboard.finalFrameLabel}><textarea className="input" value={scene.finalFrame} onChange={(event) => updateScene(scene.id, { finalFrame: event.target.value })} rows={2} /></Field>
+                            <Field label={t.storyboard.transitionLabel}><input className="input" value={scene.transition} onChange={(event) => updateScene(scene.id, { transition: event.target.value })} /></Field>
+                            <Field label={t.storyboard.negPromptLabel}><textarea className="input" value={scene.negativePrompt} onChange={(event) => updateScene(scene.id, { negativePrompt: event.target.value })} rows={2} /></Field>
+                            <Field label={t.storyboard.durationSecLabel}><input className="input" type="number" min={1} max={20} value={scene.durationSeconds} onChange={(event) => updateScene(scene.id, { durationSeconds: Math.max(1, Math.min(20, Math.round(Number(event.target.value)) || 1)) })} /></Field>
+                            <Field label={t.storyboard.reviewNotesLabel}><input className="input" value={scene.reviewNotes || ""} onChange={(event) => updateScene(scene.id, { reviewNotes: event.target.value })} placeholder={t.storyboard.reviewNotesPlaceholder} /></Field>
+                          </div>
+                          <details className="field"><summary>{t.storyboard.completeFlowPrefix}</summary><textarea className="input" readOnly rows={10} aria-label={"Complete Flow prompt " + scene.sceneNumber} value={promptWithReferences({ ...scene, flowPrompt: sceneVideoPrompt(scene, storyboard, form) }, projectAssets)} /></details>
+                        </fieldset>
+                      </details>
+                    </article>;
+                  })}
+                </div></div>
+              </>
+            )}
+            <details ref={refsDrawerRef} className="workspace-advanced">
+              <summary>{uiLang === "my" ? "Reference image prompts (Character / Background / Prop)" : "Reference image prompts"}{storyboard.referencePlan?.length ? ` (${storyboard.referencePlan.filter((item) => item.flowDone).length}/${storyboard.referencePlan.length})` : ""}</summary>
+              <div className="tools-drawer-sections">
+                <div className="workflow-toolbar">
+                  <button className="secondary-button" disabled={Boolean(busy) || !hydrated} onClick={() => void retryReferences()}>{busy === "assets" && <Loader2 size={14} className="spinning" />}{t.storyboard.prepareRefsBtn}</button>
+                  {Boolean(storyboard.referencePlan?.length) && <button className="secondary-button" onClick={() => { downloadText(fileSlug(storyboard.projectTitle) + "-reference-prompts.txt", referencePromptPack(storyboard, form), "text/plain;charset=utf-8"); }}><Download size={14} /> {t.storyboard.downloadRefPromptsBtn}</button>}
+                  {assetProgress && <span role="status">{assetProgress}</span>}
+                </div>
+                {(["character", "background", "prop"] as const).map((kind) => storyboard.referencePlan?.some((item) => item.kind === kind) ? <section key={kind} className="ref-kind-section" aria-label={kind + " prompts"}>
+                  <h3>{kind === "character" ? (uiLang === "my" ? "Character prompts · ဇာတ်ကောင်ပုံထုတ်ရန်" : "Character prompts") : kind === "background" ? (uiLang === "my" ? "Background prompts · နောက်ခံပုံထုတ်ရန်" : "Background prompts") : (uiLang === "my" ? "Prop / product prompts" : "Prop / product prompts")} ({storyboard.referencePlan.filter((item) => item.kind === kind).length})</h3>
+                  {storyboard.referencePlan.filter((item) => item.kind === kind).map((item) => (
+                    <div key={item.id} className={item.flowDone ? "ref-item-card ref-done-item" : "ref-item-card"}>
+                      <div className="ref-item-head">
+                        <div className="ref-item-meta">
+                          <strong>{referenceCode(item, storyboard)} · {item.kind}: {item.title}{item.flowDone ? " ✓" : ""}</strong>
+                          <span>{uiLang === "my" ? "သုံးထားသော Scenes:" : "Use in scenes:"} {storyboard.scenes.filter((scene) => item.sceneIds.includes(scene.id)).map((scene) => scene.sceneNumber).join(", ")}</span>
+                        </div>
+                        <div className="ref-item-actions">
+                          <button type="button" className="secondary-button" onClick={() => void copyText(referenceImagePrompt(item, form), item.title + " image prompt", uiLang === "my" ? `${item.title} Reference Prompt Copy ယူပြီးပါပြီ ✓` : `Copied ${item.title} Reference Prompt ✓`)}><Copy size={14} /> {t.screenplay.copyEnglishPrompt}</button>
+                          <button type="button" className={item.flowDone ? "flow-done-toggle done" : "flow-done-toggle"} aria-pressed={Boolean(item.flowDone)} disabled={Boolean(busy) || !hydrated} onClick={() => handleToggleRefFlowDone(item.id)}><Check size={14} /><span>{item.flowDone ? (uiLang === "my" ? "Flow မှာထုတ်ပြီးပြီ ✓" : "Done in Flow ✓") : (uiLang === "my" ? "Flow မှာထုတ်ပြီးပြီ" : "Mark done in Flow")}</span></button>
+                        </div>
+                      </div>
+                      <details className="field">
+                        <summary>{uiLang === "my" ? `${referenceCode(item, storyboard)} Prompt ကြည့်ရန်` : `View ${referenceCode(item, storyboard)} prompt`}</summary>
+                        <textarea className="input" aria-label={"Reference image prompt: " + item.title} readOnly rows={5} value={referenceImagePrompt(item, form)} />
+                      </details>
+                    </div>
+                  ))}
+                </section> : null)}
+              </div>
+            </details>
+            <details className="workspace-advanced">
+              <summary>{t.storyboard.batchToolsTitle} ({uiLang === "my" ? `${storyboard.scenes.length} ${t.subbar.scenesUnit} · Version ${history.length} ခု` : `${storyboard.scenes.length} ${t.subbar.scenesUnit} · ${history.length} versions`})</summary>
+              <div className="tools-drawer-sections">
+                <div className="tools-group">
+                  <span className="tools-group-label">{uiLang === "my" ? "Scene များ ထပ်ထည့် / ပြန်ထုတ်ရန်" : "Batch scene actions"}</span>
+                  <div className="workflow-toolbar">
+                    <button className="secondary-button" disabled={Boolean(busy) || !hydrated} onClick={addScene}><Plus size={14} /> {t.storyboard.addSceneBtn}</button>
+                    <button className="secondary-button" disabled={Boolean(busy) || !storyboard.scenes.some((scene) => !scene.locked)} onClick={() => void regenerateScenes(storyboard.scenes.filter((scene) => !scene.locked).map((scene) => scene.id))}>{busy === "scene-batch" && <Loader2 size={14} className="spinning" />}{t.storyboard.improveAllBtn}</button>
+                    <button className="secondary-button" disabled={Boolean(busy) || !storyboard.scenes.some((scene) => !scene.locked && !scene.flowPrompt.trim())} onClick={() => void regenerateScenes(storyboard.scenes.filter((scene) => !scene.flowPrompt.trim()).map((scene) => scene.id))}>{busy === "scene-batch" && <Loader2 size={14} className="spinning" />}{t.storyboard.genMissingBtn}</button>
+                    <button className="quiet-button" onClick={() => setSelectedSceneIds(storyboard.scenes.filter((scene) => !scene.locked).map((scene) => scene.id))}>{t.storyboard.selectUnlockedBtn}</button>
+                    <button className="secondary-button" disabled={Boolean(busy) || !selectedSceneIds.length} onClick={() => void regenerateScenes(selectedSceneIds)}>{busy === "scene-batch" && <Loader2 size={14} className="spinning" />}{t.storyboard.regenSelectedBtn}</button>
+                  </div>
+                </div>
+                <div className="tools-group">
+                  <span className="tools-group-label">{t.storyboard.versionHistoryLabel} ({history.length})</span>
+                  <div className="workflow-toolbar">
+                    <button className="secondary-button" disabled={Boolean(busy) || !hydrated} onClick={() => { remember("Saved version"); setNotice(uiLang === "my" ? "Version မှတ်တမ်းသိမ်းပြီးပါပြီ။" : "Version saved in history."); }}><History size={15} /> {t.storyboard.saveVersionBtn}</button>
+                    <select className="input" aria-label={uiLang === "my" ? t.storyboard.versionHistoryLabel : "Storyboard version"} value={versionId} onChange={(event) => setVersionId(event.target.value)}><option value="">{t.storyboard.chooseEarlierOption}</option>{history.map((version) => <option value={version.id} key={version.id}>{new Date(version.createdAt).toLocaleString()} · {version.label}</option>)}</select>
+                    <button className="secondary-button" disabled={!versionId || Boolean(busy)} onClick={restoreVersion}>{t.storyboard.restoreVersionBtn}</button>
+                  </div>
+                </div>
+              </div>
+            </details>
+            <details className="workspace-advanced">
+              <summary>{t.storyboard.advancedExportsTitle}</summary>
+              <div className="tools-drawer-sections">
+                <div className="tools-group">
+                  <span className="tools-group-label">{uiLang === "my" ? "Google Flow Custom Tool & ဖိုင် Export များ" : "Google Flow Custom Tool & File Exports"}</span>
+                  <div className="workflow-toolbar">
+                    <button className="secondary-button" onClick={() => void copyText(flowToolBundleJson(storyboard, form, storyboard, projectAssets), "Flow Bundle JSON")}><Copy size={14} /> {copied === "Flow Bundle JSON" ? t.storyboard.copied : t.draftEditor.copyBundleJsonBtn}</button>
+                    <button className="quiet-button" onClick={() => { downloadText(fileSlug(storyboard.projectTitle || form.topic) + "-flow-tool-bundle.json", flowToolBundleJson(storyboard, form, storyboard, projectAssets), "application/json;charset=utf-8"); setNotice(uiLang === "my" ? "Flow Tool Bundle JSON သိမ်းပြီးပါပြီ။" : "Downloaded Flow Tool Bundle JSON."); }}><Download size={14} /> {t.draftEditor.downloadBundleJsonBtn}</button>
+                    <button className="quiet-button" onClick={() => void copyText(flowCustomToolBuilderPrompt(), "Flow Tool Builder Prompt")}><Copy size={14} /> {copied === "Flow Tool Builder Prompt" ? t.storyboard.copied : t.draftEditor.copyBuilderPromptBtn}</button>
+                    <button className="quiet-button" onClick={exportPromptPack}><Download size={14} /> {t.draftEditor.downloadEnTxtBtn}</button>
+                    <button className="quiet-button" onClick={exportJson}><Download size={14} /> JSON</button>
+                    <button className="quiet-button" onClick={exportMarkdown}><Download size={14} /> {t.storyboard.exportMd}</button>
+                  </div>
+                </div>
+              </div>
+            </details>
           </section>}
 
-          {storyboard && step === "shots" && pipelineCurrent(screenplay, form, storyboard) && <ShotBreakdownStudio board={storyboard} form={form} assets={projectAssets} apiKey={apiKey.trim()} model={geminiModel.trim() || DEFAULT_GEMINI_MODEL} busy={Boolean(busy) || !hydrated} requireKey={requireKey} onChange={setStoryboard} onBusy={setBusy} onError={setError} onDownloadZip={() => void downloadFlowScenes()} onSave={() => void saveProject()} />}
-
-          <footer className="page-footer"><span>MM Storyboard Studio</span><span>Prompt generation only · Videos are created separately in Google Flow</span><button onClick={() => { setApiKeyDraft(apiKey); setSettingsOpen(true); }}>API & privacy settings</button></footer>
+          <footer className="page-footer"><span>{t.modals.footerStudio}</span><span>{t.modals.footerNote}</span><button onClick={() => setSettingsOpen(true)}>{t.modals.footerSettings}</button></footer>
           </div>
         </div>
       </main>
 
-      {assetStudioOpen && <AssetStudio protectedAssetIds={Array.from(new Set([storyboard, ...history.map((item) => item.storyboard), ...savedProjects.flatMap((project) => [project.storyboard, ...(project.history || []).map((item) => item.storyboard)])].flatMap((board) => board?.scenes.flatMap((scene) => scene.assetIds || []) || [])))} projectId={projectId} onAssetsChanged={refreshAssets} open={assetStudioOpen} onClose={() => setAssetStudioOpen(false)} apiKey={apiKey} projectTitle={storyboard?.projectTitle || selectedConcept?.title || form.topic} topic={form.topic} visualStyle={form.visualStyle} aspectRatio={form.aspectRatio} projectReferences={form.referenceImages} storyboard={storyboard} model={geminiModel} />}
-
       {settingsOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSettingsOpen(false); }}>
         <section className="modal-card settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-          <div className="modal-top"><div className="modal-icon"><KeyRound size={20} /></div><button className="icon-button" onClick={() => setSettingsOpen(false)} aria-label="Close settings"><X size={18} /></button></div>
-          <h2 id="settings-title">Connect Gemini</h2><p className="modal-description">Your API key writes screenplay choices, polishes your edits, prepares approved scenes and translates prompts only when you request each step.</p>
-          <Field label="Gemini API key" hint="Key ထည့်တာနဲ့ ဒီ browser ထဲ အလိုအလျောက်သိမ်းပါတယ်။ Website address သို့မဟုတ် browser ပြောင်းရင် ပြန်ထည့်ရန်လိုပါတယ်။"><input className="input api-key-input" type="password" value={apiKeyDraft} onChange={(event) => { setApiKeyDraft(event.target.value); setGeminiTestResult(null); setModelChecks([]); setModelCheckProgress(0); persistApiKey(event.target.value); }} placeholder="Paste your Gemini API key" autoComplete="off" /></Field>
-          <Field label="Gemini API model" hint="Choose a text model listed by Google for your key. Quota and generation access depend on your account."><select className="input" value={modelOptions.some((item) => item.id === modelDraft) ? modelDraft : ""} disabled={!modelOptions.length || loadingModels} onChange={(event) => { setModelDraft(event.target.value); setGeminiTestResult(null); }}><option value="" disabled>{loadingModels ? "Loading models…" : "Add a key to load models"}</option>{modelOptions.map((item) => <option key={item.id} value={item.id}>{item.displayName} · {item.id}</option>)}</select></Field>
+          <div className="modal-top"><div className="modal-icon"><Settings size={20} /></div><button className="icon-button" onClick={() => setSettingsOpen(false)} aria-label={t.modals.closeSettingsAria}><X size={18} /></button></div>
+          <h2 id="settings-title">{t.modals.settingsTitle}</h2><p className="modal-description">{t.modals.settingsDesc}</p>
+          <Field label={t.modals.modelLabel} hint={t.modals.modelHint}>
+            <select className="input" value={modelOptions.some((item) => item.id === modelDraft) ? modelDraft : ""} disabled={!modelOptions.length || loadingModels} onChange={(event) => { setModelDraft(event.target.value); setGeminiTestResult(null); }}>
+              <option value="" disabled>{loadingModels ? t.modals.loadingModels : "No models loaded"}</option>
+              {(() => {
+                const providers = Array.from(new Set(modelOptions.map((item) => item.provider || "gemini")));
+                if (providers.length <= 1) {
+                  return modelOptions.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.displayName} · {item.id}{isPaidOnlyGeminiModel(item.id) ? " · " + t.modals.paidKeyTag : ""}
+                    </option>
+                  ));
+                }
+                const providerTitles: Record<"gemini" | "radium" | "openrouter", string> = {
+                  gemini: "Google Gemini",
+                  radium: "Radium Cloud",
+                  openrouter: "OpenRouter",
+                };
+                return (["gemini", "radium", "openrouter"] as const).map((providerKey) => {
+                  const groupItems = modelOptions.filter((item) => (item.provider || "gemini") === providerKey);
+                  if (!groupItems.length) return null;
+                  return (
+                    <optgroup key={providerKey} label={providerTitles[providerKey]}>
+                      {groupItems.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.displayName} · {item.id}{isPaidOnlyGeminiModel(item.id) ? " · " + t.modals.paidKeyTag : ""}
+                        </option>
+                      ))}
+                    </optgroup>
+                  );
+                });
+              })()}
+            </select>
+          </Field>
+          {quickPromptModels.length > 0 && <div className="quick-prompt-models" aria-label={t.modals.quickModelsTitle}>
+            <div className="quick-prompt-models-head">
+              <strong>{t.modals.quickModelsTitle}</strong>
+              <span>{t.modals.quickModelsHint}</span>
+            </div>
+            <div className="quick-prompt-models-grid">
+              {quickPromptModels.map((preset) => {
+                const selected = modelDraft === preset.id;
+                return <button
+                  type="button"
+                  key={preset.id}
+                  className={selected ? "quick-model-card chosen" : "quick-model-card"}
+                  aria-pressed={selected}
+                  onClick={() => { setModelDraft(preset.id); setGeminiTestResult(null); }}
+                >
+                  <div className="quick-model-top">
+                    <strong>{preset.displayName}</strong>
+                    <span className="quick-model-badge">{uiLang === "my" ? preset.badgeMy : preset.badgeEn}</span>
+                  </div>
+                  <small>{preset.id}</small>
+                  <span>{uiLang === "my" ? preset.noteMy : preset.noteEn}</span>
+                </button>;
+              })}
+            </div>
+          </div>}
           {modelListError && <div role="alert" className="gemini-test-result error">{modelListError}</div>}
-          {apiKeyDraft.trim() && apiKeyDraft.trim() === apiKey && <p role="status">API key saved in this browser · Refresh လုပ်ပြီးလည်း ပြန်သုံးနိုင်ပါတယ်။</p>}
-          <button className="quiet-button" disabled={!apiKeyDraft.trim() || loadingModels} onClick={() => { setModelChecks([]); setModelCheckProgress(0); setModelRefresh((value) => value + 1); }}><RefreshCw size={15} /> {loadingModels ? "Loading models…" : "Refresh models"}</button>
-          <button className="secondary-button model-scan-button" disabled={!apiKeyDraft.trim() || loadingModels || checkingModels || !modelOptions.length || modelListKey !== apiKeyDraft.trim()} onClick={() => void checkGeminiModelAvailability()}><Zap size={15} /> {checkingModels ? "Testing models " + modelCheckProgress + "/" + modelOptions.length + "…" : "Check which models work"}</button>
-          <p className="field-hint">Runs one small live generation request per listed model. This may use some Free-tier quota. Results reflect access at the time of the test, not future quota availability.</p>
-          {checkingModels && <div className="model-scan-progress" role="status">Testing {modelCheckProgress} of {modelOptions.length} models sequentially to reduce burst requests.</div>}
+          <div className="inline-action-row settings-model-actions">
+            <button className="quiet-button" disabled={loadingModels} onClick={() => { cancelModelChecks(); cancelModelTest(); setModelChecks([]); setModelCheckProgress(0); setGeminiTestResult(null); setModelRefresh((value) => value + 1); }}><RefreshCw size={15} className={loadingModels ? "spinning" : ""} /> {loadingModels ? t.modals.loadingModels : t.modals.refreshModels}</button>
+            <button className="secondary-button model-scan-button" disabled={loadingModels || checkingModels || !modelOptions.length} onClick={() => void checkGeminiModelAvailability()}>{checkingModels ? <Loader2 size={15} className="spinning" /> : <Zap size={15} />} {checkingModels ? (uiLang === "my" ? "စမ်းသပ်နေ " + modelCheckProgress + "/" + Math.min(4, modelOptions.length) + "…" : "Testing " + modelCheckProgress + "/" + Math.min(4, modelOptions.length) + "…") : t.modals.checkModels}</button>
+          </div>
+          <p className="field-hint">{t.modals.quotaHint}</p>
+          {checkingModels && <div className="model-scan-progress" role="status">{uiLang === "my" ? "ဦးစားပေးမော်ဒယ် " + modelCheckProgress + "/" + Math.min(4, modelOptions.length) + " ခုကို စမ်းသပ်နေပါသည် (အလုပ်လုပ်သောမော်ဒယ်တွေ့တာနဲ့ ရပ်ပါမယ်)။" : "Testing " + modelCheckProgress + " of " + Math.min(4, modelOptions.length) + " prioritized models (stops on first working model)."}</div>}
           {modelChecks.length > 0 && <div className="gemini-model-check-list" aria-label="Gemini model test results">
             {modelChecks.map((item) => <div className={"gemini-model-check-item " + item.status} key={item.modelId}>
               <span className="model-check-icon">{item.status === "ready" ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}</span>
               <div className="model-check-copy"><strong>{item.displayName}</strong><small>{item.modelId}</small><p>{item.message}</p></div>
-              <span className="model-check-badge">{item.status === "ready" ? "READY" : item.status === "quota" ? "QUOTA" : item.status === "unavailable" ? "UNAVAILABLE" : item.status === "key-error" ? "KEY ERROR" : "CHECK"}</span>
+              <span className="model-check-badge">{item.status === "ready" ? "READY" : item.status === "quota" ? "QUOTA" : item.status === "unavailable" ? "UNAVAILABLE" : item.status === "key-error" ? "SERVER ERROR" : "CHECK"}</span>
             </div>)}
           </div>}
           {geminiTestResult && <div className={"gemini-test-result " + (geminiTestResult.ok ? "success" : "error")} role="status"><span>{geminiTestResult.ok ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}</span><span>{geminiTestResult.message}</span></div>}
-          <div className="privacy-note"><AlertCircle size={16} /><span>This is a browser-only development app. The key is sent to Google's Gemini API from your browser and stored locally. For a public deployment, proxy requests through a secured backend.</span></div>
-          <div className="modal-actions"><button className="quiet-button" onClick={removeApiKey}>Remove key</button><button className="secondary-button" onClick={() => void testGeminiSettings()} disabled={testingGemini || !validModelSelection}><Zap size={15} /> {testingGemini ? "Testing..." : "Test model"}</button><button className="primary-button" onClick={saveApiSettings} disabled={!apiKeyDraft.trim()}><Check size={16} /> Save settings</button></div>
-          <div className="modal-help">Get or manage your key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio <ChevronRight size={12} /></a></div>
+          <div className="modal-actions"><button className="quiet-button" onClick={() => setSettingsOpen(false)}>{t.modals.cancel}</button><button className="secondary-button" onClick={() => void testGeminiSettings()} disabled={testingGemini || !validModelSelection}>{testingGemini ? <Loader2 size={15} className="spinning" /> : <Zap size={15} />} {testingGemini ? t.modals.testing : t.modals.testModel}</button><button className="primary-button" onClick={saveModelSettings}><Check size={16} /> {t.modals.saveSettings}</button></div>
         </section>
       </div>}
 
       {libraryOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setLibraryOpen(false); }}>
         <section className="modal-card library-modal" role="dialog" aria-modal="true" aria-labelledby="library-title">
-          <div className="modal-top"><div className="modal-icon"><FolderOpen size={20} /></div><button className="icon-button" onClick={() => setLibraryOpen(false)} aria-label="Close library"><X size={18} /></button></div>
-          <h2 id="library-title">Your project library</h2><p className="modal-description">Saved projects, reference images and assets stay in this browser. Use Backup ZIP to move a complete project to another browser.</p>
-          {!savedProjects.length ? <div className="empty-library-modal"><FolderOpen size={28} /><strong>No saved projects yet</strong><span>Save your screenplay, reference preparation or storyboard at any step.</span></div> : <div className="library-projects">{savedProjects.map((project) => <div className="library-project" key={project.id}><div className="library-project-icon"><Clapperboard size={18} /></div><button className="library-project-main" disabled={Boolean(busy) || !hydrated} onClick={() => loadProject(project)}><strong>{project.title}</strong><span>{project.storyboard ? project.storyboard.scenes.length + " scenes" : project.screenplay ? project.screenplay.choices.length + " screenplays" : project.concepts.length + " concepts"} · {new Date(project.savedAt).toLocaleString()}</span></button><button className="icon-button danger-icon" onClick={() => setSavedProjects((current) => current.filter((item) => item.id !== project.id))} title="Delete saved project" aria-label="Delete saved project"><Trash2 size={16} /></button></div>)}</div>}
-          <div className="modal-actions"><button className="quiet-button" onClick={() => setLibraryOpen(false)}>Close</button><button className="primary-button" onClick={() => { newProject(); setLibraryOpen(false); }}><Plus size={16} /> New project</button></div>
+          <div className="modal-top"><div className="modal-icon"><FolderOpen size={20} /></div><button className="icon-button" onClick={() => setLibraryOpen(false)} aria-label={t.modals.closeLibraryAria}><X size={18} /></button></div>
+          <h2 id="library-title">{t.modals.libraryTitle}</h2><p className="modal-description">{t.modals.libraryDesc}</p>
+          {!savedProjects.length ? <div className="empty-library-modal"><FolderOpen size={28} /><strong>{t.modals.emptyLibraryTitle}</strong><span>{t.modals.emptyLibraryDesc}</span></div> : <div className="library-projects">{savedProjects.map((project) => <div className="library-project" key={project.id}><div className="library-project-icon"><Clapperboard size={18} /></div><button className="library-project-main" disabled={Boolean(busy) || !hydrated} onClick={() => loadProject(project)}><strong>{project.title}</strong><span>{project.storyboard ? project.storyboard.scenes.length + " " + t.subbar.scenesUnit : project.screenplay ? project.screenplay.choices.length + (uiLang === "my" ? " ဇာတ်ညွှန်း" : " screenplays") : (uiLang === "my" ? "Brief မူကြမ်း" : "Brief draft")} · {new Date(project.savedAt).toLocaleString()}</span></button>{confirmDeleteProjectId === project.id ? (
+            <div className="library-delete-confirm" role="alertdialog" aria-label={uiLang === "my" ? `${project.title} ကို ဖျက်ရန် အတည်ပြုချက်` : `Confirm deleting ${project.title}`}>
+              <button type="button" className="danger-button" onClick={() => { setConfirmDeleteProjectId(null); void deleteSavedProject(project); }}>{uiLang === "my" ? "အတည်ပြု ဖျက်မယ်" : "Confirm delete"}</button>
+              <button type="button" className="quiet-button" onClick={() => setConfirmDeleteProjectId(null)}>{uiLang === "my" ? "မဖျက်တော့ပါ" : "Cancel"}</button>
+            </div>
+          ) : (
+            <button type="button" className="icon-button danger-icon" onClick={() => setConfirmDeleteProjectId(project.id)} title="Delete saved project" aria-label="Delete saved project"><Trash2 size={16} /></button>
+          )}</div>)}</div>}
+          <div className="modal-actions"><button className="quiet-button" onClick={() => setLibraryOpen(false)}>{t.modals.closeLibrary}</button><button className="primary-button" onClick={() => { newProject(); setLibraryOpen(false); }}><Plus size={16} /> {t.subbar.newProject}</button></div>
         </section>
       </div>}
+
+      {pendingDeleteScene && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPendingDeleteScene(null); }}>
+        <section className="modal-card confirm-delete-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-delete-scene-title">
+          <div className="modal-top">
+            <div className="modal-icon confirm-delete-icon"><Trash2 size={20} /></div>
+            <button type="button" className="icon-button" onClick={() => setPendingDeleteScene(null)} aria-label={uiLang === "my" ? "ပိတ်မယ်" : "Close confirmation"}><X size={18} /></button>
+          </div>
+          <h2 id="confirm-delete-scene-title">
+            {uiLang === "my"
+              ? `Scene ${pendingDeleteScene.sceneNumber} ကို ဖျက်မှာသေချာလား?`
+              : `Delete Scene ${pendingDeleteScene.sceneNumber}?`}
+          </h2>
+          <p className="modal-description">
+            {uiLang === "my"
+              ? `"${pendingDeleteScene.title || `Scene ${pendingDeleteScene.sceneNumber}`}" ကို Storyboard မှ ဖယ်ရှားပါမည်။ ဖျက်ပြီးမှ မှားဖျက်မိပါက Storyboard ပေါ်ရှိ "နောက်ပြန်ဆုတ် (Undo)" ခလုတ်ဖြင့် ပြန်ယူနိုင်ပါသည်။`
+              : `"${pendingDeleteScene.title || `Scene ${pendingDeleteScene.sceneNumber}`}" will be removed from the storyboard. You can still restore it with 1-Click Undo afterward.`}
+          </p>
+          <div className="modal-actions">
+            <button type="button" className="quiet-button" onClick={() => setPendingDeleteScene(null)}>
+              {uiLang === "my" ? "မဖျက်တော့ပါ" : "Cancel"}
+            </button>
+            <button type="button" className="danger-button" onClick={confirmRemoveScene}>
+              <Trash2 size={15} /> {uiLang === "my" ? "အတည်ပြု ဖျက်မယ်" : "Confirm delete"}
+            </button>
+          </div>
+        </section>
+      </div>}
+
+      <FloatingToast uiLang={uiLang} />
     </div>
   );
 }

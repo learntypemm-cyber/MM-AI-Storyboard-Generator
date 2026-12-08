@@ -1,5 +1,7 @@
 import { buildContactSheetPrompt } from "./flowProduction";
+import { bRollCode, bRollVideoPrompt } from "./bRoll";
 import type { SavedProject, Storyboard, VideoConcept, VideoForm } from "../types";
+import { effectiveVisualStyleLabel } from "./visualStyles";
 
 const safe = (value: string) => value.trim() || "Not specified";
 
@@ -10,7 +12,7 @@ export function storyboardMarkdown(form: VideoForm | SavedProject["form"], conce
     "**Goal:** " + safe(form.goal) + "  ",
     "**Platform:** " + form.platform + " · **Target:** " + form.targetDuration + "s · **Aspect:** " + form.aspectRatio,
     "**Flow model:** " + form.flowModel + " · **Mode:** " + form.generationMode + " · **Clip length:** " + form.clipDuration + "s",
-    "**Language:** " + form.language + " · **Visual style:** " + form.visualStyle, "",
+    "**Language:** " + form.language + " · **Visual style:** " + effectiveVisualStyleLabel(form, "en"), "",
     "## Selected concept", "**" + (concept?.title || "Storyboard") + "**", concept?.summary || "", "",
     "## Logline", storyboard.logline, "", "## Visual bible", storyboard.visualBible, "", "## Continuity rules",
     ...(storyboard.continuityRules.length ? storyboard.continuityRules.map((item) => "- " + item) : ["- Keep the visual identity consistent across all clips."]),
@@ -24,12 +26,31 @@ export function storyboardMarkdown(form: VideoForm | SavedProject["form"], conce
       "**Lighting / Mood:** " + scene.lighting + " · " + scene.mood, "**Action:** " + scene.action, "",
       "**Google Flow prompt (copy into Flow):**", "", fence + "text", scene.flowPrompt, fence, "",
       "**Voiceover (" + form.language + "):** " + (scene.voiceover || "No voiceover"),
-      "**On-screen text (add in editing):** " + (scene.onscreenText || "None"),
       "**Audio direction:** " + scene.audioNotes, "**Transition:** " + scene.transition,
       "**Opening frame:** " + scene.openingFrame, "**Final frame:** " + scene.finalFrame,
       "**Negative prompt:** " + scene.negativePrompt,
       "**Reference assets:** " + (scene.referenceAssets.join(", ") || "None"), "**Handoff:** " + scene.handoff);
   });
+  if (storyboard.bRolls?.length) {
+    lines.push("", "## B-Roll cutaways");
+    storyboard.bRolls.forEach((clip) => {
+      lines.push(
+        "",
+        "### " + bRollCode(clip) + ": " + clip.title + " (" + clip.durationSeconds + "s · " + clip.category + (clip.targetSceneNumber ? " · For Scene " + clip.targetSceneNumber : "") + ")",
+        "",
+        "**Purpose:** " + safe(clip.purpose),
+        "**Shot / Camera:** " + clip.shotSize + " · " + clip.cameraMovement,
+        "**Lighting / Mood:** " + clip.lighting + " · " + clip.mood,
+        "**SFX:** " + safe(clip.sfx),
+        "",
+        "**Google Flow B-Roll prompt:**",
+        "",
+        fence + "text",
+        bRollVideoPrompt(clip, storyboard, form),
+        fence,
+      );
+    });
+  }
   lines.push("", "## Global negative prompt", storyboard.globalNegativePrompt, "", "## Production notes");
   storyboard.productionNotes.forEach((item) => lines.push("- " + item));
   lines.push("", "> Prompts are prepared for manual use in Google Flow. Verify the active model, duration, mode, and credit cost before generating.");
@@ -52,12 +73,12 @@ export function flowPromptPack(form: VideoForm | SavedProject["form"], concept: 
     "Goal: " + safe(form.goal),
     "Platform: " + form.platform + " | Target runtime: " + form.targetDuration + "s | Aspect ratio: " + form.aspectRatio,
     "Flow model: " + form.flowModel + " | Mode: " + form.generationMode + " | Desired clip length: " + form.clipDuration + "s",
-    "Language: " + form.language + " | Visual style: " + form.visualStyle,
+    "Language: " + form.language + " | Visual style: " + effectiveVisualStyleLabel(form, "en"),
     "",
     "HOW TO USE THIS FILE",
     "For each scene, paste only the text under PROMPT TO PASTE INTO GOOGLE FLOW into Flow.",
-    "Use the voiceover, caption, audio, and editing notes separately in your video editor.",
-    "Do not ask the video model to render exact Burmese captions or website UI text.",
+    "Use the voiceover, audio, and editing notes separately in your video editor.",
+    "Do not ask the video model to render captions, subtitles, on-screen text, website UI text, or background music / musical scores / instrumental tracks.",
     "Verify the active Flow model, mode, supported duration, and credit cost before generating.",
     "",
     "SELECTED CONCEPT",
@@ -92,9 +113,6 @@ export function flowPromptPack(form: VideoForm | SavedProject["form"], concept: 
       "VOICEOVER (" + form.language + ") — ADD SEPARATELY",
       scene.voiceover.trim() || "(No voiceover)",
       "",
-      "ON-SCREEN CAPTION — ADD IN THE EDITOR",
-      scene.onscreenText.trim() || "(No caption)",
-      "",
       "AUDIO DIRECTION",
       scene.audioNotes.trim() || safe(form.audioPolicy),
       "",
@@ -117,6 +135,21 @@ export function flowPromptPack(form: VideoForm | SavedProject["form"], concept: 
       scene.handoff
     );
   });
+
+  if (storyboard.bRolls?.length) {
+    lines.push("", "================================================================", "B-ROLL CUTAWAYS");
+    storyboard.bRolls.forEach((clip) => {
+      lines.push(
+        "",
+        "----------------------------------------------------------------",
+        bRollCode(clip) + ": " + clip.title + " (" + clip.durationSeconds + "s · " + clip.category + (clip.targetSceneNumber ? " · For Scene " + clip.targetSceneNumber : "") + ")",
+        "PURPOSE: " + safe(clip.purpose),
+        "B-ROLL VIDEO PROMPT:",
+        bRollVideoPrompt(clip, storyboard, form),
+        "SFX: " + safe(clip.sfx),
+      );
+    });
+  }
 
   if (storyboard.productionNotes.length) {
     lines.push("", "PRODUCTION NOTES", ...storyboard.productionNotes.map((item) => "- " + item));

@@ -1,4 +1,5 @@
 import type { FlowModel, Storyboard, VideoForm } from "../types";
+import { resolveVisualStyleSummary } from "./visualStyles";
 
 // Follows the stricter credit/feature matrix (e.g., 8s for Veo 3.1 Quality) so
 // both brief-level warnings and shot-level checks stay aligned; users are always
@@ -14,11 +15,8 @@ export function flowCompatibilityIssues(
   form: Pick<VideoForm, "aspectRatio" | "flowModel" | "generationMode" | "clipDuration">,
 ): string[] {
   const issues: string[] = [];
-  if (form.aspectRatio === "1:1") {
-    issues.push("Current Flow video output options list portrait and landscape ratios, not square. Switch to 9:16 or 16:9, or verify the active Flow UI.");
-  }
   const supportedDurations = FLOW_SUPPORTED_DURATIONS[form.flowModel];
-  if (!supportedDurations.includes(form.clipDuration)) {
+  if (supportedDurations && !supportedDurations.includes(form.clipDuration)) {
     issues.push(form.flowModel + " is listed with " + supportedDurations.join(", ") + " second clips in the current Flow guide. Pick a supported length or verify the active Flow UI.");
   }
   if (form.generationMode === "References to Video" && form.flowModel === "Veo 3.1 Quality") {
@@ -47,7 +45,7 @@ export function flowCompatibilityWarning(
  * This follows the production principle that the image model must be told to
  * generate the storyboard image immediately and must not invent extra beats.
  */
-export function buildContactSheetPrompt(form: Pick<VideoForm, "topic" | "platform" | "aspectRatio" | "visualStyle">, storyboard: Storyboard): string {
+export function buildContactSheetPrompt(form: Pick<VideoForm, "topic" | "platform" | "aspectRatio" | "visualStyle" | "visualSubStyle" | "customVisualStyle" | "lockedVisualBible">, storyboard: Storyboard): string {
   const scenes = storyboard.scenes;
   const count = scenes.length;
   if (count === 0) return "No storyboard scenes are available yet. Generate a storyboard before creating a contact-sheet prompt.";
@@ -81,7 +79,7 @@ export function buildContactSheetPrompt(form: Pick<VideoForm, "topic" | "platfor
     storyboard.projectTitle || form.topic,
     "Story logline: " + storyboard.logline,
     "Target platform and frame shape: " + form.platform + ", " + form.aspectRatio,
-    "Visual style: " + form.visualStyle,
+    "Visual style: " + resolveVisualStyleSummary(form).englishPromptStyle,
     "",
     "VISUAL BIBLE",
     storyboard.visualBible,
@@ -98,7 +96,7 @@ export function buildContactSheetPrompt(form: Pick<VideoForm, "topic" | "platfor
     "- Every panel must depict only the action and story state specified for its corresponding scene. Do not add unrequested scenes, characters, props, actions, or filler beats.",
     "- Preserve recurring subjects using consistent face, age, hair, wardrobe, body proportions, prop design, and environment. If a reference image is supplied, treat it as the visual source of truth.",
     "- Give each panel a clear focal point and distinct readable composition. Keep panels visually separate; do not merge them into one continuous panoramic scene.",
-    "- No visible text, captions, subtitles, watermarks, panel numbers, labels, logos, interface text, or decorative lettering inside the image. Add exact text later in editing.",
+    "- No visible text, captions, subtitles, on-screen text, watermarks, panel numbers, labels, logos, interface text, or decorative lettering inside the image.",
     "- Do not include timestamps, camera instructions, or production notes as visible graphic elements.",
     "- Keep hands, fingers, keyboards, screens, and physical interactions plausible. Do not invent website UI; use authentic screenshots for accurate product interfaces.",
     "",

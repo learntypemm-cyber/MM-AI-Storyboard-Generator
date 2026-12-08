@@ -86,14 +86,53 @@ export function auditSceneContinuity(scene: Scene, board: Storyboard): AuditItem
   const continuationMissingFrames = previous?.handoff === "CONTINUATION"
     && (!previous.finalFrame.trim() || !scene.openingFrame.trim());
   const trailingContinuation = !next && scene.handoff === "CONTINUATION";
-  const handoffOk = !continuationMissingFrames && !trailingContinuation;
+
+  const prevLinked = previous ? planned.filter(ref => ref.sceneIds.includes(previous.id)) : [];
+  const prevBgs = prevLinked.filter(ref => ref.kind === "background");
+  const currBgs = linked.filter(ref => ref.kind === "background");
+  const disjointContinuationBackground = previous?.handoff === "CONTINUATION"
+    && prevBgs.length > 0 && currBgs.length > 0
+    && !prevBgs.some(bg => currBgs.some(other => other.id === bg.id));
+
+  const prevChars = prevLinked.filter(ref => ref.kind === "character");
+  const currChars = linked.filter(ref => ref.kind === "character");
+  const disjointContinuationCharacters = previous?.handoff === "CONTINUATION"
+    && prevChars.length > 0 && currChars.length > 0
+    && !prevChars.some(ch => currChars.some(other => other.id === ch.id));
+
+  const lightingPolarity = (value?: string): "day" | "night" | null => {
+    const text = (value || "").toLowerCase();
+    if (!text.trim()) return null;
+    const isNight = /\b(night|midnight|moonlight|nocturnal)\b|ညဘက်|ညအချိန်|လရောင်/.test(text);
+    const isDay = /\b(day|daylight|morning|noon|afternoon|sunlight|sunny)\b|နေ့ခင်း|မနက်|နေရောင်/.test(text);
+    if (isNight && !isDay) return "night";
+    if (isDay && !isNight) return "day";
+    return null;
+  };
+  const prevPolarity = previous ? lightingPolarity(previous.lighting) : null;
+  const currPolarity = lightingPolarity(scene.lighting);
+  const lightingJumpOnContinuation = previous?.handoff === "CONTINUATION"
+    && Boolean(prevPolarity && currPolarity && prevPolarity !== currPolarity);
+
+  const handoffOk = !continuationMissingFrames
+    && !trailingContinuation
+    && !disjointContinuationBackground
+    && !disjointContinuationCharacters
+    && !lightingJumpOnContinuation;
+
   const handoffDetail = trailingContinuation
     ? "The final scene is marked CONTINUATION even though no next scene follows; switch it to CUT."
     : continuationMissingFrames
       ? "Scene " + previous!.sceneNumber + " hands off as CONTINUATION, so both its final frame and Scene " + scene.sceneNumber + "'s opening frame must be filled."
-      : previous?.handoff === "CONTINUATION"
-        ? "Scene " + scene.sceneNumber + " receives a continuous handoff from Scene " + previous.sceneNumber + "."
-        : "Scene handoff settings are consistent with neighboring scenes.";
+      : disjointContinuationBackground
+        ? "Scene " + previous!.sceneNumber + " hands off as CONTINUATION but links a different background (" + prevBgs.map(r => r.title).join(", ") + " -> " + currBgs.map(r => r.title).join(", ") + "); switch to CUT or share the same location."
+        : lightingJumpOnContinuation
+          ? "Scene " + previous!.sceneNumber + " hands off as CONTINUATION with a Day/Night lighting jump (" + previous!.lighting + " -> " + scene.lighting + "); align lighting or switch to CUT."
+          : disjointContinuationCharacters
+            ? "Scene " + previous!.sceneNumber + " hands off as CONTINUATION but shares no linked characters with Scene " + scene.sceneNumber + "; verify continuity or switch to CUT."
+            : previous?.handoff === "CONTINUATION"
+              ? "Scene " + scene.sceneNumber + " receives a continuous handoff from Scene " + previous.sceneNumber + "."
+              : "Scene handoff settings are consistent with neighboring scenes.";
   return [
     {label:"Character reference coverage",ok:missing.length===0,detail:missing.length ? "Missing character reference: "+missing.map(r=>r.title).join(", ") : "All named planned characters are linked."},
     {label:"Location reference coverage",ok:missingBackground.length===0,detail:missingBackground.length ? "Missing background reference: "+missingBackground.map(r=>r.title).join(", ") : hasBackground ? "A background is linked." : "No known planned background referenced."},

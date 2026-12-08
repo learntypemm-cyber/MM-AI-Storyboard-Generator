@@ -29,3 +29,14 @@ export async function loadReferences(projectId: string): Promise<ReferenceImage[
     });
   } finally { db.close(); }
 }
+export async function deleteReferences(projectId: string): Promise<void> {
+  const db = await mediaDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("references", "readwrite");
+      tx.objectStore("references").delete(projectId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = tx.onabort = () => reject(tx.error || new Error("Reference cleanup failed."));
+    });
+  } finally { db.close(); }
+}
