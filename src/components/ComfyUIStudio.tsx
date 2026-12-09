@@ -260,14 +260,14 @@ export default function ComfyUIStudio({ scenes, storyboard, onBusyChange }: { sc
       const historyEntry = isRecord(historyPayload) && isRecord(historyPayload[promptId])
         ? historyPayload[promptId] as Record<string, unknown>
         : isRecord(historyPayload) ? historyPayload : {};
-      const artifacts = artifactsFromHistory(base, historyEntry);
-      if (artifacts.length) {
-        setJobs((previous) => ({ ...previous, [scene.id]: { status: "done", promptId, artifacts } }));
-        return artifacts;
-      }
       const status = isRecord(historyEntry.status) ? historyEntry.status : {};
       if (status.status_str === "error") {
         throw new Error("ComfyUI reports that this workflow failed. Check the ComfyUI server console for the failing node.");
+      }
+      const artifacts = artifactsFromHistory(base, historyEntry);
+      if (artifacts.length || status.completed === true) {
+        setJobs((previous) => ({ ...previous, [scene.id]: { status: "done", promptId, artifacts } }));
+        return artifacts;
       }
       await wait(2000, signal);
     }
