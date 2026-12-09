@@ -150,15 +150,16 @@ export async function loadProjectsFromIdb(): Promise<SavedProject[]> {
   try {
     const db = await openLibraryDb();
     try {
-      return await new Promise<SavedProject[]>((resolve) => {
+      return await new Promise<SavedProject[]>((resolve, reject) => {
         const request = db.transaction(LIBRARY_STORE_NAME, "readonly").objectStore(LIBRARY_STORE_NAME).get(LIBRARY_RECORD_KEY);
         request.onsuccess = () => resolve(Array.isArray(request.result) ? (request.result as SavedProject[]) : []);
-        request.onerror = () => resolve([]);
+        request.onerror = () => reject(request.error);
       });
     } finally {
       db.close();
     }
   } catch {
+    if (localStorage.getItem(SAVED_PROJECTS_OVERFLOW_KEY) === "1") throw new Error("Could not recover the complete project library.");
     return [];
   }
 }

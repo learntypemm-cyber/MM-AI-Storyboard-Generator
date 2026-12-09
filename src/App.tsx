@@ -311,7 +311,7 @@ function App() {
   const [existingScreenplayTitle, setExistingScreenplayTitle] = useState("");
   const [storyboard, setStoryboard] = useState<Storyboard | null>(null);
   const [savedProjects, setSavedProjects] = useState<SavedProject[]>(() => readLocal(STORAGE.saved, []));
-  const libraryTouchedRef = useRef(false);
+  const [libraryReady, setLibraryReady] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [testingGemini, setTestingGemini] = useState(false);
   const [geminiTestResult, setGeminiTestResult] = useState<{ ok: boolean; message: string } | null>(null);
@@ -580,6 +580,7 @@ function App() {
   );
 
   useEffect(() => {
+    if (!libraryReady) return;
     try {
       persistSavedProjectsToLocalStorage(savedProjects, STORAGE.saved);
       void saveProjectsToIdb(savedProjects);
@@ -592,7 +593,7 @@ function App() {
           : "Browser storage is full. Export a ZIP backup to keep your work.",
       ));
     }
-  }, [savedProjects, uiLang]);
+  }, [savedProjects, uiLang, libraryReady]);
 
   useEffect(() => {
     const current = readLocal<{ form?: SavedProject["form"]; storyboard?: Storyboard | null; screenplay?: ScreenplayWorkflow } | null>(STORAGE.current, null);
@@ -605,15 +606,20 @@ function App() {
       if (restoredBoard && pipelineCurrent(restoredScreenplay, restoredForm, restoredBoard)) setStep("storyboard");
       else if (restoredScreenplay) setStep("screenplay");
     }
-    if (hasSavedProjectsOverflow()) {
-      void loadProjectsFromIdb().then((idbProjects) => {
-        if (libraryTouchedRef.current || !idbProjects.length) return;
-        setSavedProjects((currentSaved) => mergeSavedProjectLists(currentSaved, idbProjects));
-      });
-    }
-    loadReferences(projectId).then((references) => { setForm((current) => ({ ...current, referenceImages: references })); setMediaReady(true); })
-      .catch(() => setError("Could not restore project reference images."))
-      .finally(() => setHydrated(true));
+    let active = true;
+    const library = hasSavedProjectsOverflow() ? loadProjectsFromIdb() : Promise.resolve([]);
+    const media = loadReferences(projectId).then((references) => {
+      if (!active) return;
+      setForm((current) => ({ ...current, referenceImages: references }));
+      setMediaReady(true);
+    }).catch(() => { if (active) setError("Could not restore project reference images."); });
+    void Promise.all([library, media]).then(([projects]) => {
+      if (!active) return;
+      if (projects.length) setSavedProjects((current) => mergeSavedProjectLists(current, projects));
+      setLibraryReady(true);
+      setHydrated(true);
+    }).catch(() => { if (active) setError("Could not restore the project library. Reload to try again."); });
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -1446,10 +1452,10 @@ function App() {
     try { await saveReferences(projectId, form.referenceImages); } catch { setError("Could not save reference images. Export a ZIP backup."); return; }
     const saved = snapshotProject();
     const next = [saved, ...savedProjects.filter((item) => item.id !== saved.id)];
-    libraryTouchedRef.current = true;
     try {
       const persisted = persistSavedProjectsToLocalStorage(next, STORAGE.saved);
-      await saveProjectsToIdb(next);
+      const savedFull = await saveProjectsToIdb(next);
+      if (!persisted.storedFullInLocal && !savedFull) throw new Error("Could not save the complete project. Export a ZIP backup.");
       setSavedProjects(next);
       setNotice(
         persisted.compacted
@@ -1465,7 +1471,6 @@ function App() {
   };
 
   const deleteSavedProject = async (project: SavedProject) => {
-    libraryTouchedRef.current = true;
     const remaining = savedProjects.filter((item) => item.id !== project.id);
     setSavedProjects(remaining);
     if (project.id === projectId) {
@@ -1504,10 +1509,10 @@ function App() {
       await saveReferences(projectId, form.referenceImages);
       const saved = snapshotProject();
       const next = [saved, ...savedProjects.filter((item) => item.id !== saved.id)];
-      libraryTouchedRef.current = true;
-      await saveProjectsToIdb(next);
+      const savedFull = await saveProjectsToIdb(next);
       // Write compacted mirror to localStorage; if quota overflows, older/heavy entries stay safely in IndexedDB.
-      persistSavedProjectsToLocalStorage(next, STORAGE.saved);
+      const persisted = persistSavedProjectsToLocalStorage(next, STORAGE.saved);
+      if (!persisted.storedFullInLocal && !savedFull) throw new Error("Could not preserve the complete project. Export a ZIP backup.");
       setSavedProjects(next);
     } catch (caught) {
       if (options?.bestEffort) return;

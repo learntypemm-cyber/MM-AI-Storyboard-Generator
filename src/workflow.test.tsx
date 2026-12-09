@@ -47,7 +47,12 @@ const completeRegeneratedFlowPrompt = [
 const asset: ImageAsset = { id: "character1", kind: "character", title: "May", prompt: "A woman", mimeType: "image/png", data: "aGVsbG8=", createdAt: "2026-10-15", useAsReference: true, projectId: "test-project" };
 const concept = { id: "concept", title: "Coffee time", style: "Cinema", hook: "Wake up", summary: "Morning coffee", visualDirection: "Warm", whyItWorks: "Simple", storyArc: ["Wake", "Drink"], estimatedDuration: 16 };
 
-beforeEach(() => { localStorage.clear(); vi.restoreAllMocks(); });
+beforeEach(async () => {
+  localStorage.clear();
+  vi.restoreAllMocks();
+  const { saveProjectsToIdb } = await import("./lib/projectLibraryStorage");
+  await saveProjectsToIdb([]);
+});
 afterEach(() => { cleanup(); });
 
 it("allows copying unreviewed shots and shows source changes without spending API calls", async () => {
@@ -3949,3 +3954,16 @@ it("recovers from mm-storyboard-saved-projects size quota via compaction + Index
 
 
 
+
+it("restores the complete library before persisting its compacted mirror", async () => {
+  const storage = await import("./lib/projectLibraryStorage");
+  const project = { id: "recovery", title: "Recovery", savedAt: new Date().toISOString(), form, concepts: [], selectedConceptId: "", storyboard: board(), history: checkpoint([], board(), "Original version") };
+  expect(await storage.saveProjectsToIdb([project])).toBe(true);
+  localStorage.setItem(storage.SAVED_PROJECTS_STORAGE_KEY, JSON.stringify([{ ...project, history: [] }]));
+  localStorage.setItem(storage.SAVED_PROJECTS_OVERFLOW_KEY, "1");
+  render(<App />);
+  await waitFor(() => {
+    const restored = JSON.parse(localStorage.getItem(storage.SAVED_PROJECTS_STORAGE_KEY)!);
+    expect(restored[0].history[0]?.label).toBe("Original version");
+  });
+});
